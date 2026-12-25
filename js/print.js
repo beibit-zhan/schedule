@@ -37,7 +37,7 @@
 
   async function open(st, kind, name) {
     const opts = k => { const n = Sched.names(st, k); return `<option value="">${tr`Барлығы (${n.length})`}</option>` + n.map(x => `<option value="${esc(x)}" ${k === kind && x === name ? 'selected' : ''}>${esc(x)}</option>`).join(''); };
-    const left = st.lessons.filter(l => !Sched.placed(l)).length;
+    const left = Sched.active(st).filter(l => !Sched.placed(l)).length;
     const a = await UI.dialog(`<h2>${tr`Басып шығару`}</h2><div class="form"><label>${tr`Кесте түрі`}<select name="kind">${Object.keys(View.KINDS).map(k => `<option value="${k}" ${k === kind ? 'selected' : ''}>${View.KINDS[k]}</option>`).join('')}</select></label><label>${tr`Қайсысы`}<select name="who">${opts(kind)}</select></label></div>
       <fieldset class="lay"><legend>${tr`Беттегі орналасуы`}</legend><label><input type="radio" name="layout" value="each" checked> ${tr`Әр кесте бөлек бетте`}</label><label><input type="radio" name="layout" value="all"> ${tr`Жалпы кесте, бір бетте ${COLS} баған`}</label></fieldset>
       <p class="tip">${tr`Парақ: A4, көлденең. PDF керек болса, принтер орнына «PDF ретінде сақтау» таңдаңыз.`}${left ? ` ${tr`Орналаспаған ${left} сабақ басылмайды.`}` : ''}</p>`,

@@ -108,6 +108,15 @@ test('Ауыстыру: келмейтін оқытушының сабақтар
   const l = items.find(x => x.from.groups[0] === 'Т1').to, all = S.offers(st, items, l, 0, true); A.deepEqual(all.map(f => [f.teacher, f.subject, f.group]), [['Б', 'Химия', true], ['В', 'Физика', false]]);
   items.filter(x => x.from.teacher === 'А, Б').forEach(x => { x.to = null; }); A.equal(S.cover(st, items, 'А')[0].pick, 'off'); // Б да келмейді
 });
+test('Аяқталған сабақ: алынады, орнына қайтады, жарияланбайды', () => {
+  const L = (id, slot, week) => ({ id, teacher: 'А', subject: 'Физика', groups: ['Т1'], room: '1', day: 0, slot, week }), st = { settings: { days: [0], bells: [{ from: '1', to: '2', shifts: [] }, { from: '3', to: '4', shifts: [] }] }, shifts: {}, off: {}, reasons: {}, lessons: [L('1', 0, 0), L('2', 1, 2)] };
+  const d = S.finish(st, ['1', '2'], true); A.deepEqual(d.lessons.map(l => l.day), [-1, -1]); A.equal(S.active(d).length, 0); A.deepEqual(st.lessons[0].day, 0);
+  A.deepEqual(S.finish(d, ['1', '2'], true), d); A.deepEqual(S.finish(d, ['1', '2'], false), st);
+  A.equal(S.isDone({ reasons: { x: 'уақыт жоқ' } }, { id: 'x', day: -1 }), false);
+  const mem = {}, core = C.create({ get: k => mem[k], put: (k, v) => { mem[k] = v; }, secret: () => 's', password: () => 'password1', now: () => 1e12 }, sha), call = typeof core === 'function' ? core : core.handle, token = call({ action: 'login', password: 'password1' }).token;
+  call({ action: 'publish', token, base: '', next: 'a', state: S.finish(st, ['1'], true) });
+  A.deepEqual(call({ action: 'published' }).schedule.lessons.map(l => l.id), ['2']); A.deepEqual(S.finish(call({ action: 'draft', token }).state, ['1'], false).lessons[0].day, 0);
+});
 test('Екі тіл: әр мәтіннің орысшасы бар', () => {
   const I = require('../js/i18n.js'), fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../js'), miss = []; let n = 0;
   fs.readdirSync(dir).filter(f => f !== 'i18n.js').forEach(f => {

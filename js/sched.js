@@ -194,6 +194,20 @@ var Sched = (function () {
   const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? teachers(l) : rooms(l)))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
   const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : (kind === 't' ? teachers(l) : rooms(l)).includes(name));
 
+  // Аяқталған сабақ: кестеден алынады, бірақ өшпейді. Бұрынғы орны reasons ішінде тұрады: «done:күн:жұп»
+  const isDone = (st, l) => !placed(l) && /^done:/.test((st.reasons || {})[l.id] || '');
+  const active = st => st.lessons.filter(l => !isDone(st, l));
+  function finish(st, ids, on) {
+    const reasons = Object.assign({}, st.reasons);
+    const lessons = st.lessons.map(l => {
+      if (!ids.includes(l.id) || isDone(st, l) === on) return l;
+      if (on) { reasons[l.id] = `done:${l.day}:${l.slot}`; return Object.assign({}, l, { day: -1, slot: -1 }); }
+      const p = reasons[l.id].split(':'), day = +p[1], slot = +p[2], ok = st.settings.days.includes(day) && !!st.settings.bells[slot]; delete reasons[l.id];
+      return Object.assign({}, l, ok ? { day, slot } : { day: -1, slot: -1 });
+    });
+    return Object.assign({}, st, { lessons, reasons });
+  }
+
   // Оқытушының атын барлық сабағында өзгертеді. Жаңа аты бұрыннан болса, екеуі бір адам болып бірігеді
   function rename(st, from, to) {
     const off = Object.assign({}, st.off), days = [].concat(off[to] || [], off[from] || []);
@@ -240,7 +254,7 @@ var Sched = (function () {
       return { item, two, list, pick: two ? 'solo' : best >= 0 ? String(best) : 'off' };
     });
   }
-  return { cover, offers, rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  return { isDone, active, finish, cover, offers, rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));
