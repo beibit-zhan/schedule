@@ -1,0 +1,68 @@
+const { test } = require('node:test'), A = require('assert'), fs = require('fs'), vm = require('vm'), crypto = require('crypto');
+const S = require('../js/sched.js'), X = require('../js/xlsx.js'), C = require('../js/core.js'), sha = require('../js/sha256.js');
+const ab = u => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
+const college = require('./college.js');
+
+test('Excel: үлгі → оқу', async () => {
+  const set = X.SET.map(r => r.slice()); set[1][8] = 'A-9-26'; set[1][9] = '1'; // латын A
+  const r = await X.read(ab(X.template(X.SAMPLE, set)));
+  A.deepEqual(r.errors, []); A.equal(r.loads.length, 3); A.deepEqual(r.loads[2].groups, ['А-9-26', 'Ә-9-26']);
+  A.deepEqual(r.off, { 'Ахметов А.': [4], 'Омаров Т.': [0, 2] }); A.deepEqual(r.shifts, { 'А-9-26': 1 });
+  A.deepEqual(r.settings.days, [0, 1, 2, 3, 4]); A.deepEqual(r.settings.bells[3], { from: '13:40', to: '15:10', shifts: [1, 2] });
+  const { state } = X.toState(r); A.equal(state.lessons.length, 5);
+  state.lessons = S.generate(state, { ms: 200 }).lessons;
+  const again = X.toState(r, state); A.equal(again.kept, 5); A.deepEqual(again.state.lessons.map(l => l.day), state.lessons.map(l => l.day));
+});
+test('Excel: қателер жол нөмірімен', async () => {
+  const r = await X.read(ab(X.template([['А', 'П', 'Т', '0,5', '', ''], ['А', '', 'Т', '1', '', ''], ['А', 'П', 'Т', '1', '', 'Бейбі']])));
+  A.equal(r.errors.length, 3); A.match(r.errors[0], /2-жол.*бүтін/); A.match(r.errors[1], /3-жол: пән/); A.match(r.errors[2], /4-жол.*Бейбі/);
+  A.match((await X.read(ab(X.template()))).errors[0], /бос/);
+  await A.rejects(X.read(new ArrayBuffer(50)), /xlsx/);
+});
+test('Генерация: колледж көлемі, қайшылықсыз', () => {
+  const st = college(24, 1), r = S.generate(st, { ms: 4000 }); const out = Object.assign({}, st, { lessons: r.lessons });
+  console.log('сабақ', st.lessons.length, 'орналаспаған', Object.keys(r.reasons).length, 'терезе', S.windows(out));
+  A.equal(Object.keys(r.reasons).length, 0); A.deepEqual(S.conflicts(out), {});
+  const seen = new Set(); r.lessons.forEach(l => { const k = l.subject + l.groups + l.day; A.ok(!seen.has(k), 'бір күнде екі рет ' + k); seen.add(k); });
+  A.ok(S.windows(out) <= 5);
+});
+const mini = lessons => ({ settings: { days: [0, 1], bells: [{ shifts: [1] }, { shifts: [2] }] }, shifts: {}, off: {}, lessons: lessons.map((l, i) => Object.assign({ id: 'x' + i, subject: 'П' + i, room: '', day: -1, slot: -1 }, l)) });
+test('Генерация: мүмкін емес жағдай себебімен', () => {
+  const r = S.generate(mini(Array.from({ length: 6 }, (_, i) => ({ teacher: 'Т', groups: ['G' + i] }))), { ms: 300 });
+  A.equal(Object.keys(r.reasons).length, 2); A.match(Object.values(r.reasons)[0], /6 сабақ.*4 жұп/);
+  const s = mini([{ teacher: 'Т', groups: ['G'] }]); s.off = { 'Т': [0, 1] };
+  A.match(S.generate(s, { ms: 100 }).reasons.x0, /уақыт жоқ/);
+});
+test('Генерация: keep орнын сақтайды; ауысым', () => {
+  const s = mini([{ teacher: 'Т', groups: ['G'], day: 1, slot: 1 }, { teacher: 'Т', groups: ['H'] }, { teacher: 'Т', groups: ['H'] }]); s.shifts = { H: 1 };
+  const r = S.generate(s, { ms: 200, keep: true }).lessons;
+  A.deepEqual([r[0].day, r[0].slot], [1, 1]); A.ok(r[1].slot === 0 && r[2].slot === 0 && r[1].day !== r[2].day);
+});
+test('Қайшылықтар', () => {
+  const s = mini([{ teacher: 'Т', groups: ['G'], room: '1', day: 0, slot: 0 }, { teacher: 'Т', groups: ['H'], room: '1', day: 0, slot: 0 }]);
+  A.equal(S.conflicts(s).x0.length, 2); A.equal(S.issues(s, s.lessons[0], 1, 0).length, 0); A.equal(S.issues(s, s.lessons[0], 0, 0, ['x1']).length, 0);
+});
+
+function scenario(call) {
+  A.equal(call({ action: 'published' }).schedule, null);
+  A.throws(() => call({ action: 'login', password: 'қате' }), /Құпиясөз қате/); A.throws(() => call({ action: 'draft', token: '9e15.abc' }), /Сессия/); A.throws(() => call({ action: 'constructor' }), /Белгісіз/);
+  const token = call({ action: 'login', password: 'password-1' }).token, state = college(24, 1);
+  state.lessons[0].teacher = '=СУММА(1)'; state.lessons[0].room = '9-26'; state.off = { 'Құпия': [1] }; state.lessons[1].day = 0; state.lessons[1].slot = 2; state.lessons[1].subject = '😀';
+  A.equal(call({ action: 'save', token, base: '', next: 'a', state }).rev, 'a');
+  A.equal(call({ action: 'save', token, base: '', next: 'a', state }).rev, 'a'); // қайталанған сұраныс
+  A.throws(() => call({ action: 'save', token, base: '', next: 'b', state }), /басқа құрылғыда/);
+  A.deepEqual(JSON.parse(JSON.stringify(call({ action: 'draft', token }).state.lessons)), state.lessons);
+  A.equal(call({ action: 'published' }).schedule, null);
+  call({ action: 'publish', token, base: 'a', next: 'b', state });
+  const p = call({ action: 'published' }).schedule; A.equal(p.lessons.length, 1); A.equal(p.lessons[0].subject, '😀'); A.ok(!JSON.stringify(p).includes('Құпия'));
+}
+test('Сервер (жад)', () => { const m = {}; scenario(C.create({ get: k => m[k] && JSON.parse(m[k]), put: (k, v) => { m[k] = JSON.stringify(v); }, now: () => Date.now(), password: () => 'password-1', secret: () => 's' }, sha)); });
+test('Code.gs жалған Sheets-пен', () => {
+  require('../tools/build.js'); const sheets = {}, props = {}; let locks = 0;
+  const mk = () => { const d = {}; return { d, getMaxColumns: () => 26, getRange: (r, c, h = 1, w = 1) => { const R = { setNumberFormats: () => R, setValues(m) { m[0].forEach((v, j) => { A.ok(String(v).length <= 50000); A.ok(!/^[=+\-]/.test(v)); d[r + ',' + (c + j)] = v; }); A.equal(m[0].length, w); return R; }, getValue: () => d[r + ',' + c] ?? '', getValues: () => [Array.from({ length: w }, (_, j) => d[r + ',' + (c + j)] ?? '')] }; return R; } }; };
+  const ctx = vm.createContext({ SpreadsheetApp: { getActive: () => ({ getSheetByName: n => sheets[n] || null, insertSheet: n => sheets[n] = mk() }), flush() { } }, Logger: { log() { } }, LockService: { getScriptLock: () => ({ waitLock() { locks++; }, releaseLock() { locks--; } }) },
+    Utilities: { getUuid: () => crypto.randomUUID(), sleep() { } }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k], setProperty: (k, v) => props[k] = v }) }, ContentService: { MimeType: {}, createTextOutput: s => ({ s, setMimeType() { return this; } }) } });
+  vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/Code.gs', 'utf8'), ctx); ctx.setup();
+  A.ok(sheets['Баптау'].d['1,2'].length >= 8); sheets['Баптау'].d['1,2'] = 'password-1';
+  scenario(d => { const r = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(d) } }).s); if (r.error) throw new Error(r.error); return r; }); A.equal(locks, 0);
+});
