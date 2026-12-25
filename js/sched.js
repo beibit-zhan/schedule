@@ -1,11 +1,20 @@
 // =====================================================================
 //  Кесте логикасы: қайшылықтар мен автоматты генерация (браузер, Worker, Node)
 //  state = { settings: { days: [0..6], bells: [{ from, to, shifts: [1] }] }, shifts: { топ: 1|2 }, off: { оқытушы: [күн] },
-//            lessons: [{ id, teacher, subject, groups: [], room, day, slot }] }   day = -1 → орналаспаған
+//            lessons: [{ id, teacher, subject, groups: [], room, day, slot, week }] }
+//  day = -1 → орналаспаған; week: 0 — әр апта, 1 — алымы (числитель), 2 — бөлімі (знаменатель)
 // =====================================================================
 var Sched = (function () {
   const DAYS = ['Дүйсенбі', 'Сейсенбі', 'Сәрсенбі', 'Бейсенбі', 'Жұма', 'Сенбі', 'Жексенбі'];
-  const placed = l => l.day >= 0;
+  const WEEKS = ['Әр апта', 'Алымы', 'Бөлімі'];
+  const placed = l => l.day >= 0, meet = (a, b) => !a.week || !b.week || a.week === b.week;
+  // Берілген күн алымы (1) ма, бөлімі (2) ме. weekA — алымы аптасының дүйсенбісі; бос болса, 1 қыркүйек аптасы алымы саналады
+  const monday = d => { const t = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); return t - (new Date(t).getUTCDay() + 6) % 7 * 864e5; };
+  function weekOf(set, d) {
+    const ref = /^\d{4}-\d\d-\d\d$/.test(set.weekA || '') ? Date.parse(set.weekA) : monday(new Date(d.getFullYear() - (d.getMonth() < 8 ? 1 : 0), 8, 1));
+    return Math.abs(Math.round((monday(d) - ref) / 6048e5)) % 2 ? 2 : 1;
+  }
+  const weekStart = (d, back) => new Date(monday(d) - (back || 0) * 6048e5).toISOString().slice(0, 10);
   const resources = l => ['t|' + l.teacher].concat(l.groups.map(g => 'g|' + g), l.room ? ['r|' + l.room] : []);
 
   function shiftOk(st, group, slot) {
@@ -21,7 +30,7 @@ var Sched = (function () {
     if (isOff(st, l.teacher, day)) out.push(`${l.teacher}: ${DAYS[day].toLowerCase()} күні бос емес`);
     l.groups.forEach(x => { if (!shiftOk(st, x, slot)) out.push(`${slot + 1}-жұп ${x} тобының ауысымына кірмейді`); });
     st.lessons.forEach(o => {
-      if (o.id === l.id || o.day !== day || o.slot !== slot || (skip && skip.includes(o.id))) return;
+      if (o.id === l.id || o.day !== day || o.slot !== slot || !meet(o, l) || (skip && skip.includes(o.id))) return;
       if (o.teacher === l.teacher) out.push(`${l.teacher} бұл уақытта ${g(o)} тобында (${o.subject})`);
       o.groups.filter(x => l.groups.includes(x)).forEach(x => out.push(`${x} тобында бұл уақытта ${o.subject} бар`));
       if (l.room && o.room === l.room) out.push(`${l.room} кабинетінде бұл уақытта ${g(o)} тобы`);
@@ -47,32 +56,33 @@ var Sched = (function () {
     const ms = opt.ms || 4000, rnd = rng(opt.seed || 1), S = st.settings.bells.length, P = 7 * S;
     const L = st.lessons, N = L.length, rid = {}, rname = [];
     const res = L.map(l => Array.from(new Set(resources(l))).map(k => { if (!(k in rid)) { rid[k] = rname.length; rname.push(k); } return rid[k]; }));
-    const occ = rname.map(() => new Int32Array(P).fill(-1));
+    // Тор екі аптаға арналған: [0..P) алымы, [P..2P) бөлімі. Әр апталық сабақ екеуін де алады
+    const occ = rname.map(() => new Int32Array(2 * P).fill(-1)), half = L.map(l => l.week > 0), cells = (e, p) => half[e] ? [p] : [p, p + P];
     const dom = L.map(l => {
       const d = [];
       st.settings.days.forEach(day => { if (!isOff(st, l.teacher, day)) for (let s = 0; s < S; s++) if (l.groups.every(g => shiftOk(st, g, s))) d.push(day * S + s); });
-      return d;
+      return l.week > 0 ? d.concat(d.map(p => p + P)) : d;
     });
-    const dayOf = p => Math.floor(p / S), domDays = dom.map(d => new Set(d.map(dayOf)).size);
+    const dayOf = p => Math.floor(p % P / S), domDays = dom.map(d => new Set(d.map(dayOf)).size);
     // бір пәннің апталық қайталануы: күндер жетсе, әр күнде біреуден артық болмайды
     const fam = {}; L.forEach((l, i) => { const k = JSON.stringify([l.teacher, l.subject, l.groups]); (fam[k] = fam[k] || []).push(i); });
     const sib = []; Object.values(fam).forEach(f => f.forEach(i => { sib[i] = f.length <= domDays[i] ? f.filter(x => x !== i) : []; }));
     const pos = new Int32Array(N).fill(-1), fixed = new Uint8Array(N);
-    const put = (e, p) => { pos[e] = p; for (const r of res[e]) occ[r][p] = e; };
-    const del = e => { for (const r of res[e]) if (occ[r][pos[e]] === e) occ[r][pos[e]] = -1; pos[e] = -1; };
-    if (opt.keep) L.forEach((l, i) => { if (placed(l) && l.slot < S) { fixed[i] = 1; put(i, l.day * S + l.slot); } });
+    const put = (e, p) => { pos[e] = p; for (const c of cells(e, p)) for (const r of res[e]) occ[r][c] = e; };
+    const del = e => { for (const c of cells(e, pos[e])) for (const r of res[e]) if (occ[r][c] === e) occ[r][c] = -1; pos[e] = -1; };
+    if (opt.keep) L.forEach((l, i) => { if (placed(l) && l.slot < S) { fixed[i] = 1; put(i, l.day * S + l.slot + (l.week === 2 ? P : 0)); } });
     const buf = [];
     function clash(e, p) { // p орнында e-ге кедергі сабақтар → buf
       buf.length = 0;
-      for (const r of res[e]) { const o = occ[r][p]; if (o >= 0 && o !== e && !buf.includes(o)) buf.push(o); }
+      for (const c of cells(e, p)) for (const r of res[e]) { const o = occ[r][c]; if (o >= 0 && o !== e && !buf.includes(o)) buf.push(o); }
       const d = dayOf(p);
       for (const o of sib[e]) if (pos[o] >= 0 && dayOf(pos[o]) === d && !buf.includes(o)) buf.push(o);
       return buf;
     }
 
     // ---- 1-кезең: барлығын орналастыру (кедергі сабақты ығыстырып отырады) ----
-    const load = rname.map(() => 0); res.forEach(rs => rs.forEach(r => load[r]++));
-    const tight = i => dom[i].length - Math.max(...res[i].map(r => load[r]));
+    const load = rname.map(() => 0); res.forEach((rs, i) => rs.forEach(r => load[r] += half[i] ? 1 : 2)); // жарты жұппен
+    const tight = i => dom[i].length * (half[i] ? 1 : 2) - Math.max(...res[i].map(r => load[r]));
     let queue = L.map((_, i) => i).filter(i => !fixed[i] && dom[i].length).sort((a, b) => tight(a) - tight(b));
     const w = new Float64Array(N).fill(1), t0 = Date.now();
     let best = queue.length, snap = pos.slice(), it = 0;
@@ -94,9 +104,14 @@ var Sched = (function () {
     // ---- 2-кезең: терезелерді азайту ----
     const isG = rname.map(k => k[0] === 'g'), isT = rname.map(k => k[0] === 't');
     const first = rname.map((k, r) => { let s = 0; if (isG[r]) while (s < S - 1 && !shiftOk(st, k.slice(2), s)) s++; return s; });
-    function dayCost(r, d) {
+    function dayCost(r, d) { // екі аптаның орташасы; тек бір аптада бос емес жұп — кішкене айып (алымы мен бөлімі жұптасуы үшін)
+      let c = (weekCost(r, d, 0) + weekCost(r, d, P)) / 2;
+      if (isG[r]) for (let s = d * S; s < d * S + S; s++) if ((occ[r][s] >= 0) !== (occ[r][s + P] >= 0)) c += 1.5;
+      return c;
+    }
+    function weekCost(r, d, w) {
       const o = occ[r]; let a = -1, b = -1, n = 0;
-      for (let s = 0; s < S; s++) if (o[d * S + s] >= 0) { if (a < 0) a = s; b = s; n++; }
+      for (let s = 0; s < S; s++) if (o[w + d * S + s] >= 0) { if (a < 0) a = s; b = s; n++; }
       if (!n) return 0;
       const win = b - a + 1 - n;
       return isG[r] ? 10 * win + 3 * Math.max(0, a - first[r]) + 0.5 * n * n + (n === 1 ? 1.5 : 0) : 2 * win;
@@ -138,25 +153,26 @@ var Sched = (function () {
       for (const r of res[i]) {
         const k = rname[r], n = load[r]; let cap = 0;
         for (let p = 0; p < P; p++) if (days.has(dayOf(p)) && (k[0] !== 't' || !isOff(st, k.slice(2), dayOf(p))) && (k[0] !== 'g' || shiftOk(st, k.slice(2), p % S))) cap++;
-        if (n > cap) return `${k.slice(2)}${{ t: '', g: ' тобы', r: ' кабинеті' }[k[0]]}: аптасына ${n} сабақ жазылған, ал уақыт ${cap} жұпқа ғана жетеді`;
+        if (n > 2 * cap) return `${k.slice(2)}${{ t: '', g: ' тобы', r: ' кабинеті' }[k[0]]}: аптасына ${String(n / 2).replace('.', ',')} сабақ жазылған, ал уақыт ${cap} жұпқа ғана жетеді`;
       }
       return 'Оқытушының, топтың және кабинеттің бос уақыттары бір-біріне сай келмейді';
     }
     const reasons = {};
-    const lessons = L.map((l, i) => { if (pos[i] < 0) reasons[l.id] = reason(i); return Object.assign({}, l, pos[i] < 0 ? { day: -1, slot: -1 } : { day: dayOf(pos[i]), slot: pos[i] % S }); });
+    const lessons = L.map((l, i) => { if (pos[i] < 0) reasons[l.id] = reason(i); return Object.assign({}, l, pos[i] < 0 ? { day: -1, slot: -1 } : { day: dayOf(pos[i]), slot: pos[i] % S, week: half[i] ? (pos[i] < P ? 1 : 2) : 0 }); });
     return { lessons, reasons };
   }
 
   // Топтардағы «терезе» саны
   function windows(st) {
     const m = {}; let n = 0;
-    st.lessons.filter(placed).forEach(l => l.groups.forEach(g => { const k = g + '|' + l.day; (m[k] = m[k] || new Set()).add(l.slot); }));
-    Object.values(m).forEach(s => { n += Math.max(...s) - Math.min(...s) + 1 - s.size; });
+    st.lessons.filter(placed).forEach(l => l.groups.forEach(g => { const k = g + '|' + l.day; m[k] = m[k] || [new Set(), new Set()]; if (l.week !== 2) m[k][0].add(l.slot); if (l.week !== 1) m[k][1].add(l.slot); }));
+    const gap = s => s.size ? Math.max(...s) - Math.min(...s) + 1 - s.size : 0;
+    Object.values(m).forEach(w => { n += Math.max(gap(w[0]), gap(w[1])); });
     return n;
   }
   const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? [l.teacher] : l.room ? [l.room] : []))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
   const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : kind === 't' ? l.teacher === name : l.room === name);
-  return { DAYS, placed, issues, conflicts, generate, windows, names, of };
+  return { DAYS, WEEKS, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

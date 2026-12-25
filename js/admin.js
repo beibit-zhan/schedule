@@ -1,7 +1,7 @@
 // Әкімші беті: импорт, генерация, қолмен түзету, жариялау
 (function () {
   const { esc, root, toast, busy } = UI, copy = x => JSON.parse(JSON.stringify(x)), DAYS = Sched.DAYS;
-  let st = null, base = '', pubRev = '', updated = '', dirty = false, saving = null, maybe = '', failed = '', timer = 0, undo = [], kind = 'g', name = '', opt = { edit: true }, active = false, running = false;
+  let st = null, base = '', pubRev = '', updated = '', dirty = false, saving = null, maybe = '', failed = '', timer = 0, undo = [], kind = 'g', name = '', opt = { edit: true }, active = false, running = false, oldServer = false;
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
   const byId = id => st.lessons.find(l => l.id === id);
 
@@ -13,7 +13,9 @@
   function touched() { dirty = true; render(); clearTimeout(timer); timer = setTimeout(() => flush().catch(() => { }), 1500); }
   // Жауабы жоғалған сұраныс серверге жеткен-жетпегенін анықтайды
   async function settle() { if (!maybe) return; const d = await API.call('draft'); if (d.rev === maybe) base = maybe; maybe = ''; }
+  const OLD = 'Google-дағы Code.gs ескі, алымы/бөлімін сақтай алмайды. Apps Script-ке жаңа кодты қойып, New version жариялаңыз да, бетті жаңартыңыз.';
   async function send(action) {
+    if (oldServer && View.hasWeeks(st)) throw new Error(OLD);
     await settle(); const next = uid();
     try { const r = await API.call(action, { base, next, state: st }); base = r.rev; return r; }
     catch (e) { if (e.network) maybe = next; throw e; }
@@ -45,7 +47,7 @@
     if (!active) return;
     root().innerHTML = '<div class="loading" role="status">Жүктелуде…</div>';
     try {
-      const d = await API.call('draft'); st = d.state; base = d.rev; pubRev = d.publishedRev; updated = d.updated; undo = []; failed = ''; maybe = '';
+      const d = await API.call('draft'); oldServer = !(d.v >= 2); st = d.state; base = d.rev; pubRev = d.publishedRev; updated = d.updated; undo = []; failed = ''; maybe = '';
       if (active) render();
     } catch (e) { if (!active) return; if (e.session) return login(e.message); root().innerHTML = `<div class="wrap"><div class="empty"><h2>Жүктелмеді</h2><p>${esc(e.message)}</p><button class="btn" id="re">Қайта жүктеу</button></div></div>`; document.getElementById('re').onclick = load; }
   }
@@ -77,7 +79,7 @@
     }
     running = true; render();
     try {
-      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=1'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
+      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=2'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
       running = false; change(() => { st.lessons = r.lessons; st.reasons = r.reasons; });
       const bad = Object.keys(r.reasons).length; toast(bad ? `${bad} сабаққа орын табылмады. Себебі тізімде көрсетілген.` : 'Кесте дайын, барлық сабақ орналасты.', !!bad);
     } catch (e) { toast(e.message, true); }
@@ -90,10 +92,12 @@
   async function moveTo(id, day, slot) {
     const l = byId(id); if (!l || (l.day === day && l.slot === slot)) return;
     if (day < 0) return change(() => { l.day = l.slot = -1; });
-    const bad = Sched.issues(st, l, day, slot);
+    let bad = Sched.issues(st, l, day, slot);
+    // екі апталық сабаққа бұл жұптың басқа аптасы бос болса, соған қояды
+    if (bad.length && l.week) { const w = 3 - l.week; if (!Sched.issues(st, Object.assign({}, l, { week: w }), day, slot).length) { change(() => { l.day = day; l.slot = slot; l.week = w; delete st.reasons[id]; }); return toast(`${Sched.WEEKS[w]} аптасына қойылды.`); } }
     if (!bad.length) return change(() => { l.day = day; l.slot = slot; delete st.reasons[id]; });
     // бір ғана сабақ кедергі болса, орын ауыстыруды ұсынады
-    const block = st.lessons.filter(o => o.id !== id && o.day === day && o.slot === slot && (o.teacher === l.teacher || o.groups.some(g => l.groups.includes(g)) || (l.room && o.room === l.room)));
+    const block = st.lessons.filter(o => o.id !== id && o.day === day && o.slot === slot && Sched.meet(o, l) && (o.teacher === l.teacher || o.groups.some(g => l.groups.includes(g)) || (l.room && o.room === l.room)));
     const o = block.length === 1 && Sched.placed(l) ? block[0] : null, swap = o && !Sched.issues(st, l, day, slot, [o.id]).length && !Sched.issues(st, o, l.day, l.slot, [id]).length;
     const a = await UI.dialog(`<h2>${DAYS[day]}, ${slot + 1}-жұп: қайшылық бар</h2>${list(bad)}${swap ? `<p>«${esc(l.subject)}» мен «${esc(o.subject)}» орын ауыстырса, қайшылық болмайды.</p>` : ''}`, [{ t: 'Болдырмау', v: null, c: 'ghost' }, { t: 'Бәрібір қою', v: 'force', c: 'ghost' }].concat(swap ? [{ t: 'Орын ауыстыру', v: 'swap' }] : []));
     if (!a) return;
@@ -103,10 +107,11 @@
     const old = id ? byId(id) : { id: 'm' + uid().slice(0, 8), teacher: kind === 't' ? name : '', subject: '', groups: kind === 'g' ? [name] : [], room: kind === 'r' ? name : '', day: -1, slot: -1 };
     const dl = (k, a) => `<datalist id="dl-${k}">${a.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`, inp = (n, t, v, k, req) => `<label>${t}<input name="${n}" value="${esc(v)}" ${k ? `list="dl-${k}"` : ''} ${req ? 'required' : ''} autocomplete="off"></label>`;
     const { days, bells } = st.settings;
-    const make = f => ({ id: old.id, subject: f.subject.trim(), teacher: known('t', f.teacher), groups: Array.from(new Set(f.groups.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(g => known('g', g)))), room: known('r', f.room), day: f.day === '-1' ? -1 : +f.day, slot: f.day === '-1' ? -1 : +f.slot });
+    const make = f => ({ id: old.id, subject: f.subject.trim(), teacher: known('t', f.teacher), groups: Array.from(new Set(f.groups.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(g => known('g', g)))), room: known('r', f.room), day: f.day === '-1' ? -1 : +f.day, slot: f.day === '-1' ? -1 : +f.slot, week: +f.week });
     const a = await UI.dialog(`<h2>${id ? 'Сабақты өзгерту' : 'Сабақ қосу'}</h2><div class="form">${inp('subject', 'Пән', old.subject, 's', 1)}${inp('teacher', 'Оқытушы', old.teacher, 't', 1)}${inp('groups', 'Топ (бірнешеу болса, үтірмен)', old.groups.join(', '), '', 1)}${inp('room', 'Кабинет', old.room, 'r')}
       <label>Күн<select name="day"><option value="-1">Орналаспаған</option>${days.map(d => `<option value="${d}" ${d === old.day ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select></label>
-      <label>Жұп<select name="slot">${bells.map((b, i) => `<option value="${i}" ${i === old.slot ? 'selected' : ''}>${i + 1}-жұп, ${b.from}–${b.to}</option>`).join('')}</select></label></div>
+      <label>Жұп<select name="slot">${bells.map((b, i) => `<option value="${i}" ${i === old.slot ? 'selected' : ''}>${i + 1}-жұп, ${b.from}–${b.to}</option>`).join('')}</select></label>
+      <label>Апта<select name="week">${Sched.WEEKS.map((w, i) => `<option value="${i}" ${i === (old.week || 0) ? 'selected' : ''}>${w}</option>`).join('')}</select></label></div>
       <div class="live" aria-live="polite"></div>${dl('s', Array.from(new Set(st.lessons.map(l => l.subject))).sort())}${dl('t', names('t'))}${dl('r', names('r'))}`,
       (id ? [{ t: 'Өшіру', v: 'del', c: 'ghost danger', skip: 1 }] : []).concat({ t: 'Болдырмау', v: null, c: 'ghost' }, { t: id ? 'Сақтау' : 'Қосу', v: 'ok' }), d => {
         const f = d.querySelector('form'), check = () => {
@@ -127,7 +132,7 @@
       b.onclick = () => edit(b.dataset.id); b.ondragend = clear;
       b.ondragstart = e => {
         id = b.dataset.id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; const l = byId(id);
-        setTimeout(() => { if (!id) return; root().classList.add('drag'); cells.forEach(c => { const m = Sched.issues(st, l, +c.dataset.d, +c.dataset.s); c.classList.add(m.length ? 'no' : 'ok'); }); });
+        setTimeout(() => { if (!id) return; root().classList.add('drag'); cells.forEach(c => { const free = w => !Sched.issues(st, Object.assign({}, l, { week: w }), +c.dataset.d, +c.dataset.s).length; c.classList.add(free(l.week) || (l.week && free(3 - l.week)) ? 'ok' : 'no'); }); });
       };
     });
     const target = (el, fn) => { el.ondragover = e => { if (id) { e.preventDefault(); el.classList.add('over'); } }; el.ondragleave = e => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); }; el.ondrop = e => { e.preventDefault(); const x = id; clear(); if (x) fn(x); }; };
@@ -146,16 +151,19 @@
       if (!all.includes(name)) name = all[0] || '';
       opt.conf = conf; const win = Sched.windows(st);
       body = `<p class="sum"><b>${st.lessons.length}</b> сабақ, <b>${names('g').length}</b> топ, <b>${names('t').length}</b> оқытушы. ${any ? `Топтардағы терезе саны: <b>${win}</b>.` : 'Кестені құру үшін «Генерациялау» батырмасын басыңыз.'}</p>
+      ${oldServer ? `<p class="warn">${OLD}</p>` : ''}
+      ${View.hasWeeks(st) ? `<div class="bar"><span>Осы апта:</span><div class="tabs" role="group" aria-label="Осы апта">${[1, 2].map(w => `<button type="button" data-w="${w}" aria-pressed="${w === View.thisWeek(st)}">${Sched.WEEKS[w]}</button>`).join('')}</div><span class="tip">Дұрыс болмаса, ауыстырыңыз. Келесі апталар өзі кезектеседі.</span></div>` : ''}
       ${cid.length ? `<details class="warn"><summary>${cid.length} сабақта қайшылық бар</summary><ul>${cid.map(i => { const l = byId(i); return `<li><button class="lnk" data-go="${esc(i)}">${esc(l.groups.join(', '))}: ${esc(l.subject)}, ${DAYS[l.day]}, ${l.slot + 1}-жұп</button> ${esc(conf[i].join('; '))}</li>`; }).join('')}</ul></details>` : ''}
       <div class="bar"><div class="tabs" role="group" aria-label="Кесте түрі">${Object.keys(View.KINDS).map(k => `<button type="button" data-k="${k}" aria-pressed="${k === kind}">${View.KINDS[k]}</button>`).join('')}</div><select id="who" aria-label="${View.KINDS[kind]}">${all.map(x => `<option ${x === name ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><button class="btn ghost" data-a="add">Сабақ қосу</button></div>
       ${name ? View.grid(st, kind, name, opt) : '<p>Кабинет көрсетілмеген.</p>'}
       <p class="tip">Сабақты басқа ұяшыққа сүйреңіз немесе басып, уақытын, оқытушысын, кабинетін өзгертіңіз. Сүйрегенде жасыл ұяшық бос, қызыл ұяшықта қайшылық бар.</p>
-      <section class="tray"><h2>Орналаспаған сабақтар: ${left.length}</h2>${left.length ? `<div class="traylist">${left.slice().sort((a, b) => Sched.of({ lessons: [b] }, kind, name).length - Sched.of({ lessons: [a] }, kind, name).length).slice(0, 60).map(l => `<button type="button" class="les" draggable="true" data-id="${esc(l.id)}"><b>${esc(l.subject)}</b><span>${esc(l.groups.join(', '))}</span><span>${esc(l.teacher)}</span>${l.room ? `<em>${esc(l.room)}</em>` : ''}${st.reasons && st.reasons[l.id] ? `<small>${esc(st.reasons[l.id])}</small>` : ''}</button>`).join('')}</div>${left.length > 60 ? `<p>Тағы ${left.length - 60} сабақ бар.</p>` : ''}` : '<p>Барлық сабақ орналасқан. Сабақты кестеден алып тастау үшін осында сүйреңіз.</p>'}</section>`;
+      <section class="tray"><h2>Орналаспаған сабақтар: ${left.length}</h2>${left.length ? `<div class="traylist">${left.slice().sort((a, b) => Sched.of({ lessons: [b] }, kind, name).length - Sched.of({ lessons: [a] }, kind, name).length).slice(0, 60).map(l => `<button type="button" class="les" draggable="true" data-id="${esc(l.id)}">${l.week ? '<i class="wk">Екі аптада 1 рет</i>' : ''}<b>${esc(l.subject)}</b><span>${esc(l.groups.join(', '))}</span><span>${esc(l.teacher)}</span>${l.room ? `<em>${esc(l.room)}</em>` : ''}${st.reasons && st.reasons[l.id] ? `<small>${esc(st.reasons[l.id])}</small>` : ''}</button>`).join('')}</div>${left.length > 60 ? `<p>Тағы ${left.length - 60} сабақ бар.</p>` : ''}` : '<p>Барлық сабақ орналасқан. Сабақты кестеден алып тастау үшін осында сүйреңіз.</p>'}</section>`;
     }
     root().innerHTML = `<header class="board slim"><div class="in"><h1>Әкімші беті</h1><p id="status" role="status"></p><a class="back" href="#">Кестеге өту</a><button class="lnk" data-a="out">Шығу</button></div></header><div class="wrap admin">${acts}${body}</div>`;
     status(); if (has) { st.reasons = st.reasons || {}; View.wireDays(root(), opt); wireDrag(); }
     const who = document.getElementById('who'); if (who) who.onchange = () => { name = who.value; render(); };
     root().querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; name = ''; render(); });
+    root().querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const w = +b.dataset.w; if (w !== View.thisWeek(st)) change(() => { st.settings.weekA = Sched.weekStart(new Date(), w - 1); }); });
     root().querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const l = byId(b.dataset.go); kind = 'g'; name = l.groups[0]; opt.day = l.day; render(); edit(l.id); });
     root().querySelectorAll('[data-a]').forEach(b => b.onclick = () => acting[b.dataset.a](b));
   }

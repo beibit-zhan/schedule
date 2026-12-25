@@ -5,6 +5,7 @@ var Xlsx = (function () {
   const SAMPLE = [
     ['Ахметов А.', 'Информатика', 'А-9-26', '2', '305', 'Жұма'],
     ['Серікова Г.', 'Қазақ тілі', 'А-9-26', '1', '210', ''],
+    ['Серікова Г.', 'Абайтану', 'А-9-26', '0,5', '210', ''],
     ['Омаров Т.', 'Дене тәрбиесі', 'А-9-26, Ә-9-26', '2', 'Спортзал', 'Дс, Ср']
   ];
   const SET = [
@@ -20,6 +21,7 @@ var Xlsx = (function () {
     ['Толтыру нұсқаулығы'],
     ['1. «Сабақтар» парағын толтырыңыз. Бір жол — бір оқытушының бір топтағы бір пәні.'],
     ['2. Аптасына неше рет: 1, 2 немесе одан көп. 2 болса, сабақ әртүрлі екі күнге қойылады.'],
+    ['    Екі аптада 1 рет болса (алымы/бөлімі, числитель/знаменатель): 0,5. Аптасына 1 рет, оған қоса екі аптада 1 рет болса: 1,5.'],
     ['3. Топ: бірнеше топ бірге оқыса, үтірмен жазыңыз. Мысалы: А-9-26, Ә-9-26.'],
     ['4. Кабинет: бос қалдыруға болады. Онда кабинеттің бос-бос еместігі тексерілмейді.'],
     ['5. Бос емес күндері: оқытушы келмейтін күндер. Мысалы: Жұма немесе Дс, Ср. Бір жолға жазса жеткілікті.'],
@@ -163,8 +165,8 @@ var Xlsx = (function () {
       const miss = [[teacher, 'оқытушы'], [subject, 'пән'], [group, 'топ'], [n, 'аптасына неше рет екені']].filter(x => !x[0]).map(x => x[1]);
       if (miss.length) return err(`${miss.join(', ')} жазылмаған`);
       if (t.isDate(r, 'Топ')) return err('топ атауын Excel датаға айналдырған. Ұяшық пішімін «Мәтін» қылып, қайта жазыңыз');
-      const k = Number(n.replace(',', '.'));
-      if (!Number.isInteger(k) || k < 1 || k > 20) return err(`аптасына «${n}» рет деп жазылған, бүтін сан болуы керек (1, 2, …)`);
+      const k = n === '1/2' ? 0.5 : Number(n.replace(',', '.'));
+      if (!Number.isInteger(k * 2) || k < 0.5 || k > 20) return err(`аптасына «${n}» рет деп жазылған. Бүтін сан (1, 2) немесе екі аптада 1 рет үшін 0,5 жазыңыз`);
       const bad = [], list = busy.split(/[,;/]+|\s+және\s+|\s+/).filter(Boolean).map(x => { const i = dayIndex(x); if (i < 0) bad.push(x); return i; });
       if (bad.length) return err(`бос емес күні «${bad.join(', ')}» түсініксіз. Мысалы: Дүйсенбі немесе Дс`);
       const name = T(teacher), groups = Array.from(new Set(group.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(G)));
@@ -205,16 +207,16 @@ var Xlsx = (function () {
   }
   // Импорттан кесте күйін жасайды. Бұрын орналасқан дәл сондай сабақтар орнын сақтайды.
   function toState(imp, old) {
-    const sig = l => JSON.stringify([l.teacher, l.subject, l.groups].map(x => loose(String(x)))), prev = {};
+    const sig = l => JSON.stringify([l.teacher, l.subject, l.groups, l.week ? 1 : 0].map(x => loose(String(x)))), prev = {};
     ((old && old.lessons) || []).forEach(l => { if (l.day >= 0 && imp.settings.days.includes(l.day) && l.slot < imp.settings.bells.length) (prev[sig(l)] = prev[sig(l)] || []).push(l); });
     const lessons = []; let kept = 0;
     imp.loads.forEach(l => {
-      for (let i = 0; i < l.n; i++) {
-        const o = (prev[sig(l)] || []).shift(); if (o) kept++;
-        lessons.push({ id: 'l' + (lessons.length + 1), teacher: l.teacher, subject: l.subject, groups: l.groups, room: l.room, day: o ? o.day : -1, slot: o ? o.slot : -1 });
+      for (let i = 0; i < l.n; i++) { // 1,5 → бір әр апталық және бір екі апталық сабақ
+        const week = l.n - i < 1 ? 1 : 0, o = (prev[sig(Object.assign({}, l, { week }))] || []).shift(); if (o) kept++;
+        lessons.push({ id: 'l' + (lessons.length + 1), teacher: l.teacher, subject: l.subject, groups: l.groups, room: l.room, day: o ? o.day : -1, slot: o ? o.slot : -1, week: o ? o.week || 0 : week });
       }
     });
-    return { state: { settings: imp.settings, shifts: imp.shifts, off: imp.off, reasons: {}, lessons }, kept };
+    return { state: { settings: Object.assign({ weekA: (old && old.settings.weekA) || '' }, imp.settings), shifts: imp.shifts, off: imp.off, reasons: {}, lessons }, kept };
   }
   return { HEAD, SET, SAMPLE, template, book, read, toState, loose };
 })();

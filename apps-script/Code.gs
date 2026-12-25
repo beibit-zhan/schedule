@@ -63,10 +63,10 @@ var Core = (function () {
     const nums = (a, lo, hi) => (Array.isArray(a) ? a : []).map(int).filter(n => n >= lo && n <= hi);
     const map = (o, f) => { const r = {}; Object.keys(o || {}).slice(0, 2000).forEach(k => { r[str(k, 100)] = f(o[k]); }); return r; };
     return {
-      settings: { days: nums(s.settings.days, 0, 6), bells: (s.settings.bells || []).slice(0, 14).map(b => ({ from: str(b.from, 5), to: str(b.to, 5), shifts: nums(b.shifts, 1, 3) })) },
+      settings: { days: nums(s.settings.days, 0, 6), weekA: /^\d{4}-\d\d-\d\d$/.test(s.settings.weekA || '') ? s.settings.weekA : '', bells: (s.settings.bells || []).slice(0, 14).map(b => ({ from: str(b.from, 5), to: str(b.to, 5), shifts: nums(b.shifts, 1, 3) })) },
       shifts: map(s.shifts, v => int(v)), off: map(s.off, v => nums(v, 0, 6)),
       reasons: map(s.reasons, v => str(v, 300)),
-      lessons: s.lessons.map(l => ({ id: str(l.id, 40), teacher: str(l.teacher, 100), subject: str(l.subject, 200), groups: (l.groups || []).slice(0, 10).map(g => str(g, 40)), room: str(l.room, 60), day: int(l.day), slot: int(l.slot) }))
+      lessons: s.lessons.map(l => ({ id: str(l.id, 40), teacher: str(l.teacher, 100), subject: str(l.subject, 200), groups: (l.groups || []).slice(0, 10).map(g => str(g, 40)), room: str(l.room, 60), day: int(l.day), slot: int(l.slot), week: [1, 2].includes(int(l.week)) ? int(l.week) : 0 }))
     };
   }
 
@@ -86,7 +86,7 @@ var Core = (function () {
     const published = () => { const r = db.get('published'); return { schedule: r ? r.data : null, updated: r ? r.updated : '', rev: r ? r.rev : '' }; };
     function draft(d) {
       auth(d); const r = db.get('draft'), p = db.get('published');
-      return { state: r ? r.data : null, rev: r ? r.rev : '', publishedRev: p ? p.rev : '', updated: p ? p.updated : '' };
+      return { v: 2, state: r ? r.data : null, rev: r ? r.rev : '', publishedRev: p ? p.rev : '', updated: p ? p.updated : '' };
     }
     // base — клиент көрген нұсқа, next — жаңа нұсқаның нөмірі. Жауабы жоғалған сұраныс қайталанса да қауіпсіз.
     function save(d) {
