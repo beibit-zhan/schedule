@@ -26,9 +26,10 @@
   const build = (st, kind, names, layout) => layout === 'all' ? common(st, kind, names) : names.map(n => single(st, kind, n)).join('');
 
   function clear() { const x = document.getElementById('sheets'); if (x) x.remove(); document.body.classList.remove('printing'); }
-  function run(st, kind, names, layout) {
+  const run = (st, kind, names, layout) => raw(build(st, kind, names, layout));
+  function raw(html) {
     clear();
-    const box = document.createElement('div'); box.id = 'sheets'; box.innerHTML = build(st, kind, names, layout);
+    const box = document.createElement('div'); box.id = 'sheets'; box.innerHTML = html;
     document.body.appendChild(box); document.body.classList.add('printing');
     window.print();
   }
@@ -49,5 +50,5 @@
     if (!names.length) return UI.toast('Басып шығаратын кесте жоқ.', true);
     run(st, a.f.kind, names, a.f.layout);
   }
-  window.Print = { open, run, build };
+  window.Print = { open, run, raw, build };
 })();

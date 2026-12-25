@@ -88,7 +88,7 @@
     }
     running = true; render();
     try {
-      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=3'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
+      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=4'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
       running = false; change(() => { st.lessons = r.lessons; st.reasons = r.reasons; });
       const bad = Object.keys(r.reasons).length; toast(bad ? `${bad} сабаққа орын табылмады. Себебі тізімде көрсетілген.` : 'Кесте дайын, барлық сабақ орналасты.', !!bad);
     } catch (e) { toast(e.message, true); }
@@ -152,7 +152,7 @@
   function render() {
     if (!active) return;
     const has = st && st.lessons.length;
-    const acts = `<div class="acts"><button class="btn ghost" data-a="template">Excel үлгісін жүктеп алу</button><button class="btn ${has ? 'ghost' : ''}" data-a="import">Excel-ден импорттау</button>${has ? `<button class="btn ghost" data-a="gen" ${running ? 'disabled' : ''}>${running ? 'Кесте құрылуда…' : 'Генерациялау'}</button><button class="btn ghost" data-a="undo" ${undo.length ? '' : 'disabled'}>Кері қайтару</button><button class="btn ghost" data-a="print" ${running ? 'disabled' : ''}>Басып шығару</button><button class="btn ghost danger" data-a="wipe" ${running ? 'disabled' : ''}>Кестені өшіру</button><button class="btn mark" data-a="publish" ${running ? 'disabled' : ''}>Жариялау</button>` : `${undo.length ? '<button class="btn ghost" data-a="undo">Кері қайтару</button>' : ''}${pubRev && (dirty || base !== pubRev) ? '<button class="btn ghost danger" data-a="wipe">Жарияланған кестені өшіру</button>' : ''}`}</div>`;
+    const acts = `<div class="acts"><button class="btn ghost" data-a="template">Excel үлгісін жүктеп алу</button><button class="btn ${has ? 'ghost' : ''}" data-a="import">Excel-ден импорттау</button>${has ? `<button class="btn ghost" data-a="gen" ${running ? 'disabled' : ''}>${running ? 'Кесте құрылуда…' : 'Генерациялау'}</button><button class="btn ghost" data-a="undo" ${undo.length ? '' : 'disabled'}>Кері қайтару</button><a class="btn ghost" href="#zamena" target="_blank" rel="opener">Ауыстыру парағы (замена)</a><button class="btn ghost" data-a="print" ${running ? 'disabled' : ''}>Басып шығару</button><button class="btn ghost danger" data-a="wipe" ${running ? 'disabled' : ''}>Кестені өшіру</button><button class="btn mark" data-a="publish" ${running ? 'disabled' : ''}>Жариялау</button>` : `${undo.length ? '<button class="btn ghost" data-a="undo">Кері қайтару</button>' : ''}${pubRev && (dirty || base !== pubRev) ? '<button class="btn ghost danger" data-a="wipe">Жарияланған кестені өшіру</button>' : ''}`}</div>`;
     let body = '';
     if (!has) body = `<div class="empty"><h2>Сабақтар әлі жүктелмеген</h2><ol><li>Excel үлгісін жүктеп алып, оқытушы, пән, топ және аптасына неше рет екенін толтырыңыз.</li><li>Толтырылған файлды импорттаңыз.</li><li>«Генерациялау» батырмасы кестені өзі құрады.</li></ol>${API.demo ? '<button class="btn ghost" data-a="sample">Мысал деректермен көру</button>' : ''}</div>`;
     else {

@@ -185,7 +185,23 @@ var Sched = (function () {
   }
   const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? [l.teacher] : l.room ? [l.room] : []))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
   const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : kind === 't' ? l.teacher === name : l.room === name);
-  return { DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+
+  // ---------- ауыстыру: бір күннің кестесі ----------
+  const parseDate = s => { const p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''), d = p && new Date(+p[1], p[2] - 1, +p[3]); return d && d.getMonth() === p[2] - 1 && d.getDate() === +p[3] ? d : null; };
+  const dayOf = d => (d.getDay() + 6) % 7;
+  const same = (a, b) => JSON.stringify([a.subject, a.teacher, a.groups, a.room, a.slot]) === JSON.stringify([b.subject, b.teacher, b.groups, b.room, b.slot]);
+  // changes: [{ from: негізгі сабақ | null, to: жаңасы | null }]. Сабақ нөмірі импортта өзгеретіндіктен, мазмұны бойынша табылады
+  function daySheet(st, date, changes) {
+    const d = parseDate(date), day = dayOf(d), w = weekOf(st.settings, d);
+    const items = st.lessons.filter(l => l.day === day && (!l.week || l.week === w)).map(l => { const id = 'b' + l.id, c = Object.assign({}, l, { id, week: 0 }); return { id, from: c, to: c }; });
+    (changes || []).forEach((c, i) => {
+      const x = c.from && items.find(o => o.from && o.to === o.from && same(o.from, c.from)), id = x ? x.id : 'n' + i, to = c.to && Object.assign({}, c.to, { id, day, week: 0 });
+      x ? x.to = to : items.push({ id, from: c.from, to });
+    });
+    return items;
+  }
+  const changesOf = items => items.filter(x => x.from ? !x.to || !same(x.from, x.to) : x.to).map(x => ({ from: x.from, to: x.to, item: x }));
+  return { parseDate, dayOf, daySheet, changesOf, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

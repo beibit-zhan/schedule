@@ -75,6 +75,17 @@ test('Күніне ең көбі 4 сабақ', () => {
   A.equal(Object.keys(S.conflicts(five)).length, 5); A.match(S.conflicts(five).x0[0], /4 сабақтан артық/);
   five.lessons[4].day = 1; A.deepEqual(S.conflicts(five), {}); A.equal(S.issues(five, five.lessons[4], 0, 4).length, 1); A.equal(S.issues(five, five.lessons[4], 0, 4, ['x0']).length, 0);
 });
+test('Ауыстыру: күн кестесі, негізгіге тимейді', () => {
+  const L = (id, subject, teacher, g, slot, week) => ({ id, subject, teacher, groups: [g], room: '1', day: 0, slot, week: week || 0 });
+  const st = { settings: { days: [0, 1], bells: [{ shifts: [] }, { shifts: [] }, { shifts: [] }], weekA: '2026-12-21' }, shifts: {}, off: {}, lessons: [L('1', 'Физика', 'Ли', 'A', 0), L('2', 'Химия', 'Ким', 'A', 1, 1), L('3', 'Тарих', 'Ән', 'A', 1, 2), L('4', 'Физика', 'Ли', 'B', 1)] }, was = JSON.stringify(st);
+  let x = S.daySheet(st, '2026-12-28'); A.deepEqual(x.map(i => i.from.subject), ['Физика', 'Тарих', 'Физика']); A.deepEqual(S.changesOf(x), []); // бөлімі аптасы
+  A.equal(S.daySheet(st, '2026-12-29').length, 0); A.equal(S.parseDate('2026-02-30'), null);
+  x[0].to = Object.assign({}, x[0].to, { teacher: 'Ким' }); x[1].to = null; x.push({ id: 'z', from: null, to: L('z', 'Ән', 'Ән', 'B', 2) });
+  const ch = S.changesOf(x).map(c => ({ from: c.from, to: c.to })); A.equal(ch.length, 3);
+  st.lessons.forEach((l, i) => { l.id = 'new' + i; }); // қайта импортта нөмір ауысса да табылады
+  const y = S.daySheet(st, '2026-12-28', JSON.parse(JSON.stringify(ch))); A.equal(y.length, 4); A.equal(y[0].to.teacher, 'Ким'); A.equal(y[1].to, null); A.equal(S.changesOf(y).length, 3);
+  A.equal(JSON.stringify(st).replace(/new(\d)/g, (_, n) => +n + 1), was);
+});
 test('Апта кезегі', () => {
   const d = (y, m, x) => new Date(y, m - 1, x); A.equal(S.weekOf({}, d(2026, 9, 1)), 1); A.equal(S.weekOf({}, d(2026, 9, 7)), 2);
   const now = d(2026, 12, 27), a = { weekA: S.weekStart(now) }, b = { weekA: S.weekStart(now, 1) }; A.equal(a.weekA, '2026-12-21');
@@ -97,6 +108,13 @@ function scenario(call) {
   A.equal(call({ action: 'published' }).schedule, null);
   call({ action: 'publish', token, base: 'a', next: 'b', state });
   const p = call({ action: 'published' }).schedule; A.equal(p.lessons.length, 1); A.equal(p.lessons[0].subject, '😀'); A.equal(p.lessons[0].week, 2); A.equal(p.settings.weekA, '2026-12-21'); A.ok(!JSON.stringify(p).includes('Құпия'));
+  // ауыстыру
+  A.throws(() => call({ action: 'subs' }), /Сессия/); A.throws(() => call({ action: 'saveSub', date: '2099-01-01', changes: [] }), /Сессия/); A.throws(() => call({ action: 'saveSub', token, date: 'x', changes: [] }), /Күні қате/);
+  const main = JSON.stringify(call({ action: 'published' }).schedule), c = [{ from: state.lessons[1], to: Object.assign({}, state.lessons[1], { teacher: '=Ауысқан' }) }, { from: state.lessons[2], to: null }];
+  call({ action: 'saveSub', token, date: '2099-01-05', show: false, changes: c }); A.equal(JSON.stringify(call({ action: 'published' }).subs), '{}');
+  A.equal(call({ action: 'saveSub', token, date: '2099-01-05', show: true, changes: c }).day.changes.length, 2); call({ action: 'saveSub', token, date: '2020-01-05', show: true, changes: c });
+  const q = call({ action: 'published' }); A.deepEqual(Object.keys(q.subs), ['2099-01-05']); A.equal(q.subs['2099-01-05'].changes[0].to.teacher, '=Ауысқан'); A.equal(q.subs['2099-01-05'].changes[1].to, null); A.equal(JSON.stringify(q.schedule), main);
+  const s = call({ action: 'subs', token }); A.ok(s.schedule && s.off['Құпия']); call({ action: 'saveSub', token, date: '2099-01-05', changes: [] }); A.equal(call({ action: 'subs', token }).days['2099-01-05'], undefined);
 }
 test('Сервер (жад)', () => { const m = {}; scenario(C.create({ get: k => m[k] && JSON.parse(m[k]), put: (k, v) => { m[k] = JSON.stringify(v); }, now: () => Date.now(), password: () => 'password-1', secret: () => 's' }, sha)); });
 test('Code.gs жалған Sheets-пен', () => {

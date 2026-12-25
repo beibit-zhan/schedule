@@ -1,5 +1,5 @@
 /** Google Sheets сақтау қабаты. «Деректер» парағын қолмен өзгертпеңіз. */
-const CHUNKS = 20, CHUNK = 45000, KEYS = ['draft', 'published'];
+const CHUNKS = 20, CHUNK = 45000, KEYS = ['draft', 'published', 'subs'];
 
 function doGet() { return json_({ ok: true, service: 'Сабақ кестесі' }); }
 
@@ -7,7 +7,7 @@ function doPost(e) {
   let lock = null;
   try {
     const d = JSON.parse(e.postData.contents);
-    if (d.action === 'save' || d.action === 'publish') { lock = LockService.getScriptLock(); lock.waitLock(30000); }
+    if (['save', 'publish', 'saveSub'].includes(d.action)) { lock = LockService.getScriptLock(); lock.waitLock(30000); }
     return json_(Core.create(db_(), sha256)(d));
   } catch (err) {
     return json_({ error: String(err.message || err) });
