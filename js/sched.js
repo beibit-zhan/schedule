@@ -191,6 +191,13 @@ var Sched = (function () {
   const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? teachers(l) : rooms(l)))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
   const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : (kind === 't' ? teachers(l) : rooms(l)).includes(name));
 
+  // Оқытушының атын барлық сабағында өзгертеді. Жаңа аты бұрыннан болса, екеуі бір адам болып бірігеді
+  function rename(st, from, to) {
+    const off = Object.assign({}, st.off), days = [].concat(off[to] || [], off[from] || []);
+    delete off[from]; if (days.length) off[to] = Array.from(new Set(days)).sort();
+    return Object.assign({}, st, { off, lessons: st.lessons.map(l => teachers(l).includes(from) ? Object.assign({}, l, { teacher: Array.from(new Set(teachers(l).map(t => t === from ? to : t))).join(', ') }) : l) });
+  }
+
   // ---------- ауыстыру: бір күннің кестесі ----------
   const parseDate = s => { const p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''), d = p && new Date(+p[1], p[2] - 1, +p[3]); return d && d.getMonth() === p[2] - 1 && d.getDate() === +p[3] ? d : null; };
   const dayOf = d => (d.getDay() + 6) % 7;
@@ -206,7 +213,7 @@ var Sched = (function () {
     return items;
   }
   const changesOf = items => items.filter(x => x.from ? !x.to || !same(x.from, x.to) : x.to).map(x => ({ from: x.from, to: x.to, item: x }));
-  return { split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  return { rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

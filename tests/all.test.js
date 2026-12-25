@@ -94,6 +94,11 @@ test('Бірнеше оқытушы мен кабинет, ортақ спорт
   A.ok(S.issues(st, st.lessons[0], 1, 0).some(x => /^Б: сейсенбі/.test(x)));
   const r = S.generate(st, { ms: 300 }); A.deepEqual(S.conflicts(Object.assign({}, st, { lessons: r.lessons })), {}); A.ok(r.lessons.every(l => l.day === 0 || !/Б/.test(l.teacher)));
 });
+test('Оқытушы атын өзгерту және біріктіру', () => {
+  const st = { off: { 'А': [1], 'Б': [3, 1] }, lessons: [{ id: '1', teacher: 'А, Б' }, { id: '2', teacher: 'Б' }, { id: '3', teacher: 'АБ' }] }, was = JSON.stringify(st);
+  const r = S.rename(st, 'Б', 'В'); A.deepEqual(r.lessons.map(l => l.teacher), ['А, В', 'В', 'АБ']); A.deepEqual(r.off, { 'А': [1], 'В': [1, 3] });
+  const m = S.rename(st, 'Б', 'А'); A.deepEqual(m.lessons.map(l => l.teacher), ['А', 'А', 'АБ']); A.deepEqual(m.off, { 'А': [1, 3] }); A.equal(JSON.stringify(st), was);
+});
 test('Апта кезегі', () => {
   const d = (y, m, x) => new Date(y, m - 1, x); A.equal(S.weekOf({}, d(2026, 9, 1)), 1); A.equal(S.weekOf({}, d(2026, 9, 7)), 2);
   const now = d(2026, 12, 27), a = { weekA: S.weekStart(now) }, b = { weekA: S.weekStart(now, 1) }; A.equal(a.weekA, '2026-12-21');

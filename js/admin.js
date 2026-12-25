@@ -88,7 +88,7 @@
     }
     running = true; render();
     try {
-      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=5'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
+      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=6'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
       running = false; change(() => { st.lessons = r.lessons; st.reasons = r.reasons; });
       const bad = Object.keys(r.reasons).length; toast(bad ? `${bad} сабаққа орын табылмады. Себебі тізімде көрсетілген.` : 'Кесте дайын, барлық сабақ орналасты.', !!bad);
     } catch (e) { toast(e.message, true); }
@@ -134,6 +134,23 @@
     const l = make(Object.assign({ slot: 0 }, a.f)); if (!l.subject || !l.teacher || !l.groups.length) return toast('Пән, оқытушы және топ толтырылуы керек.', true);
     change(() => { if (l.day >= 0) delete st.reasons[l.id]; id ? Object.assign(old, l) : st.lessons.push(l); });
   }
+  // Оқытушының атын бір жерден өзгерту
+  async function rename() {
+    const from = name, all = names('t').filter(t => t !== from), before = Object.keys(Sched.conflicts(st)).length;
+    const fix = v => { v = v.replace(/\s+/g, ' ').trim(); return all.find(t => Xlsx.loose(t) === Xlsx.loose(v)) || v; };
+    const a = await UI.dialog(`<h2>Оқытушының атын өзгерту</h2><p>${esc(from)}: ${Sched.of(st, 't', from).length} сабақ. Аты барлық сабағында ауысады.</p><div class="form"><label>Жаңа аты<input name="to" value="${esc(from)}" list="dl-n" required autocomplete="off"></label></div><div class="live" aria-live="polite"></div><datalist id="dl-n">${all.map(t => `<option value="${esc(t)}">`).join('')}</datalist>`,
+      [{ t: 'Болдырмау', v: null, c: 'ghost' }, { t: 'Өзгерту', v: 'ok' }], d => {
+        const f = d.querySelector('form'), check = () => {
+          const to = fix(f.to.value), n = all.includes(to) ? Object.keys(Sched.conflicts(Sched.rename(st, from, to))).length - before : 0;
+          f.to.setCustomValidity(to.includes(',') ? 'Бір ғана оқытушының атын жазыңыз, үтірсіз.' : '');
+          f.querySelector('.live').innerHTML = all.includes(to) ? `<b>${esc(to)} кестеде бар, екеуі бір оқытушы болып бірігеді.</b>${n > 0 ? `<p>Біріктірсе, қайшылығы бар сабақ саны ${n}-ге артады. Бұл екі бөлек адам болуы мүмкін.</p>` : '<p class="fine">Жаңа қайшылық шықпайды.</p>'}` : '';
+        };
+        f.oninput = check; f.to.select();
+      });
+    if (!a) return;
+    const to = fix(a.f.to); if (!to || to === from || to.includes(',')) return;
+    change(() => { st = Sched.rename(st, from, to); name = to; }); toast(`«${from}» енді «${to}». Қолданушыларға көрсету үшін «Жариялау» басыңыз.`);
+  }
   function wireDrag() {
     let id = null; const cells = root().querySelectorAll('td[data-d]'), tray = root().querySelector('.tray');
     const clear = () => { id = null; root().classList.remove('drag'); cells.forEach(c => { c.classList.remove('ok', 'no', 'over'); c.removeAttribute('title'); }); tray && tray.classList.remove('over'); };
@@ -163,7 +180,7 @@
       ${oldServer ? `<p class="warn">${OLD}</p>` : ''}
       ${View.hasWeeks(st) ? `<div class="bar"><span>Осы апта:</span><div class="tabs" role="group" aria-label="Осы апта">${[1, 2].map(w => `<button type="button" data-w="${w}" aria-pressed="${w === View.thisWeek(st)}">${Sched.WEEKS[w]}</button>`).join('')}</div><span class="tip">Дұрыс болмаса, ауыстырыңыз. Келесі апталар өзі кезектеседі.</span></div>` : ''}
       ${cid.length ? `<details class="warn"><summary>${cid.length} сабақта қайшылық бар</summary><ul>${cid.map(i => { const l = byId(i); return `<li><button class="lnk" data-go="${esc(i)}">${esc(l.groups.join(', '))}: ${esc(l.subject)}, ${DAYS[l.day]}, ${l.slot + 1}-жұп</button> ${esc(conf[i].join('; '))}</li>`; }).join('')}</ul></details>` : ''}
-      <div class="bar"><div class="tabs" role="group" aria-label="Кесте түрі">${Object.keys(View.KINDS).map(k => `<button type="button" data-k="${k}" aria-pressed="${k === kind}">${View.KINDS[k]}</button>`).join('')}</div><select id="who" aria-label="${View.KINDS[kind]}">${all.map(x => `<option ${x === name ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><button class="btn ghost" data-a="add">Сабақ қосу</button></div>
+      <div class="bar"><div class="tabs" role="group" aria-label="Кесте түрі">${Object.keys(View.KINDS).map(k => `<button type="button" data-k="${k}" aria-pressed="${k === kind}">${View.KINDS[k]}</button>`).join('')}</div><select id="who" aria-label="${View.KINDS[kind]}">${all.map(x => `<option ${x === name ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><button class="btn ghost" data-a="add">Сабақ қосу</button>${kind === 't' ? '<button class="btn ghost" data-a="rename">Атын өзгерту</button>' : ''}</div>
       ${name ? View.grid(st, kind, name, opt) : '<p>Кабинет көрсетілмеген.</p>'}
       <p class="tip">Сабақты басқа ұяшыққа сүйреңіз немесе басып, уақытын, оқытушысын, кабинетін өзгертіңіз. Сүйрегенде жасыл ұяшық бос, қызыл ұяшықта қайшылық бар.</p>
       <section class="tray"><h2>Орналаспаған сабақтар: ${left.length}</h2>${left.length ? `<div class="traylist">${left.slice().sort((a, b) => Sched.of({ lessons: [b] }, kind, name).length - Sched.of({ lessons: [a] }, kind, name).length).slice(0, 60).map(l => `<button type="button" class="les" draggable="true" data-id="${esc(l.id)}">${l.week ? '<i class="wk">Екі аптада 1 рет</i>' : ''}<b>${esc(l.subject)}</b><span>${esc(l.groups.join(', '))}</span><span>${esc(l.teacher)}</span>${l.room ? `<em>${esc(l.room)}</em>` : ''}${st.reasons && st.reasons[l.id] ? `<small>${esc(st.reasons[l.id])}</small>` : ''}</button>`).join('')}</div>${left.length > 60 ? `<p>Тағы ${left.length - 60} сабақ бар.</p>` : ''}` : '<p>Барлық сабақ орналасқан. Сабақты кестеден алып тастау үшін осында сүйреңіз.</p>'}</section>`;
@@ -179,7 +196,7 @@
   const acting = {
     template: () => UI.download(Xlsx.template(), 'sabaq-kestesi-ulgi.xlsx'),
     print: () => Print.open(st, kind, ''),
-    import: pickFile, gen: run, add: () => edit(null),
+    import: pickFile, gen: run, rename, add: () => edit(null),
     undo() { if (undo.length) { st = JSON.parse(undo.pop()); touched(); } },
     async out() { try { await flush(); } catch (e) { return toast('Өзгеріс сақталмады, шықпай тұра тұрыңыз.', true); } API.logout(); st = null; login(); },
     async sample() { const u = Xlsx.template(Xlsx.SAMPLE.concat([['Ахметов А.', 'Информатика', 'Ә-9-26', '2', '305', ''], ['Серікова Г.', 'Қазақ тілі', 'Ә-9-26', '2', '210', ''], ['Қасымова Д.', 'Математика', 'А-9-26', '2', '214', ''], ['Қасымова Д.', 'Математика', 'Ә-9-26', '2', '214', ''], ['Жүнісов Б.', 'Қазақстан тарихы', 'А-9-26', '2', '118', 'Дс'], ['Жүнісов Б.', 'Қазақстан тарихы', 'Ә-9-26', '1', '118', ''], ['Ли Е.', 'Ағылшын тілі', 'А-9-26', '2', '301', ''], ['Ли Е.', 'Ағылшын тілі', 'Ә-9-26', '2', '301', '']])); apply(await Xlsx.read(u.buffer)); },
