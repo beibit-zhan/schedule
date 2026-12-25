@@ -6,6 +6,7 @@
 // =====================================================================
 var Sched = (function () {
   const DAYS = ['Дүйсенбі', 'Сейсенбі', 'Сәрсенбі', 'Бейсенбі', 'Жұма', 'Сенбі', 'Жексенбі'];
+  const MAX_DAY = 4; // бір топқа күніне ең көбі осынша сабақ
   const WEEKS = ['Әр апта', 'Алымы', 'Бөлімі'];
   const placed = l => l.day >= 0, meet = (a, b) => !a.week || !b.week || a.week === b.week;
   // Берілген күн алымы (1) ма, бөлімі (2) ме. weekA — алымы аптасының дүйсенбісі; бос болса, 1 қыркүйек аптасы алымы саналады
@@ -29,6 +30,11 @@ var Sched = (function () {
     if (!st.settings.days.includes(day) || !st.settings.bells[slot]) return ['Бұл уақыт оқу күндеріне немесе қоңырау кестесіне кірмейді'];
     if (isOff(st, l.teacher, day)) out.push(`${l.teacher}: ${DAYS[day].toLowerCase()} күні бос емес`);
     l.groups.forEach(x => { if (!shiftOk(st, x, slot)) out.push(`${slot + 1}-жұп ${x} тобының ауысымына кірмейді`); });
+    l.groups.forEach(x => [1, 2].some(w => { // алымы мен бөлімі бөлек саналады
+      if (l.week && l.week !== w) return false;
+      const s = new Set(st.lessons.filter(o => o.id !== l.id && o.day === day && !(skip && skip.includes(o.id)) && (!o.week || o.week === w) && o.groups.includes(x)).map(o => o.slot));
+      return !s.has(slot) && s.size >= MAX_DAY && out.push(`${x} тобында ${DAYS[day].toLowerCase()} күні ${MAX_DAY} сабақтан артық болады`);
+    }));
     st.lessons.forEach(o => {
       if (o.id === l.id || o.day !== day || o.slot !== slot || !meet(o, l) || (skip && skip.includes(o.id))) return;
       if (o.teacher === l.teacher) out.push(`${l.teacher} бұл уақытта ${g(o)} тобында (${o.subject})`);
@@ -40,7 +46,7 @@ var Sched = (function () {
   // → { id: [себептер] }
   function conflicts(st) {
     const at = {}, res = {};
-    st.lessons.filter(placed).forEach(l => (at[l.day + '|' + l.slot] = at[l.day + '|' + l.slot] || []).push(l));
+    st.lessons.filter(placed).forEach(l => (at[l.day] = at[l.day] || []).push(l));
     Object.values(at).forEach(list => list.forEach(l => {
       const m = issues({ settings: st.settings, shifts: st.shifts, off: st.off, lessons: list }, l, l.day, l.slot);
       if (m.length) res[l.id] = m;
@@ -71,12 +77,18 @@ var Sched = (function () {
     const put = (e, p) => { pos[e] = p; for (const c of cells(e, p)) for (const r of res[e]) occ[r][c] = e; };
     const del = e => { for (const c of cells(e, pos[e])) for (const r of res[e]) if (occ[r][c] === e) occ[r][c] = -1; pos[e] = -1; };
     if (opt.keep) L.forEach((l, i) => { if (placed(l) && l.slot < S) { fixed[i] = 1; put(i, l.day * S + l.slot + (l.week === 2 ? P : 0)); } });
-    const buf = [];
+    const isG = rname.map(k => k[0] === 'g'), w = new Float64Array(N).fill(1), buf = [];
     function clash(e, p) { // p орнында e-ге кедергі сабақтар → buf
       buf.length = 0;
       for (const c of cells(e, p)) for (const r of res[e]) { const o = occ[r][c]; if (o >= 0 && o !== e && !buf.includes(o)) buf.push(o); }
       const d = dayOf(p);
       for (const o of sib[e]) if (pos[o] >= 0 && dayOf(pos[o]) === d && !buf.includes(o)) buf.push(o);
+      // топтың күні толса, ең жиі ығыспаған сабақ орын босатады
+      if (S > MAX_DAY) for (const c of cells(e, p)) for (const r of res[e]) if (isG[r]) {
+        const from = c - c % S; let n = 0, v = -1;
+        for (let q = from; q < from + S; q++) { const o = occ[r][q]; if (o < 0 || o === e || buf.includes(o)) continue; n++; if (v < 0 || fixed[v] > fixed[o] || (fixed[v] === fixed[o] && w[o] < w[v])) v = o; }
+        if (n >= MAX_DAY) buf.push(v);
+      }
       return buf;
     }
 
@@ -84,7 +96,7 @@ var Sched = (function () {
     const load = rname.map(() => 0); res.forEach((rs, i) => rs.forEach(r => load[r] += half[i] ? 1 : 2)); // жарты жұппен
     const tight = i => dom[i].length * (half[i] ? 1 : 2) - Math.max(...res[i].map(r => load[r]));
     let queue = L.map((_, i) => i).filter(i => !fixed[i] && dom[i].length).sort((a, b) => tight(a) - tight(b));
-    const w = new Float64Array(N).fill(1), t0 = Date.now();
+    const t0 = Date.now();
     let best = queue.length, snap = pos.slice(), it = 0;
     while (queue.length && (++it & 63 || Date.now() - t0 < ms * 0.6)) {
       const e = queue.shift(); let bc = Infinity, bp = -1, ties = 0;
@@ -102,7 +114,7 @@ var Sched = (function () {
     for (let i = 0; i < N; i++) if (pos[i] < 0) { const p = dom[i].find(p => !clash(i, p).length); if (p !== undefined) put(i, p); }
 
     // ---- 2-кезең: терезелерді азайту ----
-    const isG = rname.map(k => k[0] === 'g'), isT = rname.map(k => k[0] === 't');
+    const isT = rname.map(k => k[0] === 't');
     const first = rname.map((k, r) => { let s = 0; if (isG[r]) while (s < S - 1 && !shiftOk(st, k.slice(2), s)) s++; return s; });
     function dayCost(r, d) { // екі аптаның орташасы; тек бір аптада бос емес жұп — кішкене айып (алымы мен бөлімі жұптасуы үшін)
       let c = (weekCost(r, d, 0) + weekCost(r, d, P)) / 2;
@@ -152,8 +164,9 @@ var Sched = (function () {
       if (!dom[i].length) return `${l.teacher}: бос күндері мен топтың ауысымына сай келетін уақыт жоқ`;
       for (const r of res[i]) {
         const k = rname[r], n = load[r]; let cap = 0;
-        for (let p = 0; p < P; p++) if (days.has(dayOf(p)) && (k[0] !== 't' || !isOff(st, k.slice(2), dayOf(p))) && (k[0] !== 'g' || shiftOk(st, k.slice(2), p % S))) cap++;
-        if (n > 2 * cap) return `${k.slice(2)}${{ t: '', g: ' тобы', r: ' кабинеті' }[k[0]]}: аптасына ${String(n / 2).replace('.', ',')} сабақ жазылған, ал уақыт ${cap} жұпқа ғана жетеді`;
+        const perDay = {};
+        for (let p = 0; p < P; p++) if (days.has(dayOf(p)) && (k[0] !== 't' || !isOff(st, k.slice(2), dayOf(p))) && (k[0] !== 'g' || shiftOk(st, k.slice(2), p % S))) { const d = dayOf(p); perDay[d] = (perDay[d] || 0) + 1; if (k[0] !== 'g' || perDay[d] <= MAX_DAY) cap++; }
+        if (n > 2 * cap) return `${k.slice(2)}${{ t: '', g: ' тобы', r: ' кабинеті' }[k[0]]}: аптасына ${String(n / 2).replace('.', ',')} сабақ жазылған, ал уақыт ${cap} жұпқа ғана жетеді${k[0] === 'g' ? ` (күніне ең көбі ${MAX_DAY})` : ''}`;
       }
       return 'Оқытушының, топтың және кабинеттің бос уақыттары бір-біріне сай келмейді';
     }
@@ -172,7 +185,7 @@ var Sched = (function () {
   }
   const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? [l.teacher] : l.room ? [l.room] : []))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
   const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : kind === 't' ? l.teacher === name : l.room === name);
-  return { DAYS, WEEKS, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  return { DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

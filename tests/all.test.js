@@ -61,6 +61,20 @@ test('Алымы/бөлімі: генерация, екі сабақ бір жұ
   q.lessons.filter(l => l.week).forEach(l => { const c = l.groups + l.day + l.slot; k[c] = (k[c] || 0) + 1; }); const v = Object.values(k);
   console.log('терезе', S.windows(out), 'жұптасқан', v.filter(x => x === 2).length, 'жалғыз', v.filter(x => x === 1).length); A.ok(S.windows(out) <= 3);
 });
+test('Күніне ең көбі 4 сабақ', () => {
+  const bells = Array.from({ length: 6 }, () => ({ shifts: [] })), max = ls => { const m = {}; ls.filter(S.placed).forEach(l => l.groups.forEach(g => [1, 2].forEach(w => { if (!l.week || l.week === w) { const k = g + l.day + w; m[k] = (m[k] || 0) + 1; } }))); return Math.max(...Object.values(m)); };
+  // 2 топ, әрқайсысында 5 күнге дәл 20 сабақ, бір оқытушы 11 реттен
+  const st = { settings: { days: [0, 1, 2, 3, 4], bells }, shifts: {}, off: {}, lessons: [] }, add = (g, t, n, week) => { for (let i = 0; i < n; i++) st.lessons.push({ id: 'l' + st.lessons.length, teacher: t, subject: t, groups: [g], room: t, day: -1, slot: -1, week }); };
+  ['1', '2'].forEach(g => { add(g, 'M', 11, 0); add(g, 'P', 2, 0); add(g, 'G', 1, 1); add(g, 'N', 1, 1); 'ABCDEF'.split('').forEach(t => add(g, t, 1, 0)); });
+  const r = S.generate(st, { ms: 2000 }), out = Object.assign({}, st, { lessons: r.lessons });
+  A.deepEqual(r.reasons, {}); A.deepEqual(S.conflicts(out), {}); A.equal(max(r.lessons), 4); console.log('4 шегі: терезе', S.windows(out));
+  const keep = S.generate(Object.assign({}, st, { lessons: r.lessons.map(l => l.groups[0] === '1' ? Object.assign({}, l, { day: -1, slot: -1 }) : l) }), { ms: 2000, keep: true });
+  A.deepEqual(keep.reasons, {}); A.equal(max(keep.lessons), 4);
+  add('1', 'Z', 1, 0); const over = S.generate(st, { ms: 300 }); A.equal(Object.keys(over.reasons).length, 1); A.match(Object.values(over.reasons)[0], /21 сабақ.*20 жұп.*күніне ең көбі 4/); A.equal(max(over.lessons), 4);
+  const five = mini([0, 1, 2, 3, 4].map(s => ({ teacher: 'T' + s, groups: ['G'], day: 0, slot: s }))); five.settings.bells = bells;
+  A.equal(Object.keys(S.conflicts(five)).length, 5); A.match(S.conflicts(five).x0[0], /4 сабақтан артық/);
+  five.lessons[4].day = 1; A.deepEqual(S.conflicts(five), {}); A.equal(S.issues(five, five.lessons[4], 0, 4).length, 1); A.equal(S.issues(five, five.lessons[4], 0, 4, ['x0']).length, 0);
+});
 test('Апта кезегі', () => {
   const d = (y, m, x) => new Date(y, m - 1, x); A.equal(S.weekOf({}, d(2026, 9, 1)), 1); A.equal(S.weekOf({}, d(2026, 9, 7)), 2);
   const now = d(2026, 12, 27), a = { weekA: S.weekStart(now) }, b = { weekA: S.weekStart(now, 1) }; A.equal(a.weekA, '2026-12-21');

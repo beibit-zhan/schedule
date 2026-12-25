@@ -88,7 +88,7 @@
     }
     running = true; render();
     try {
-      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=2'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
+      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=3'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
       running = false; change(() => { st.lessons = r.lessons; st.reasons = r.reasons; });
       const bad = Object.keys(r.reasons).length; toast(bad ? `${bad} сабаққа орын табылмады. Себебі тізімде көрсетілген.` : 'Кесте дайын, барлық сабақ орналасты.', !!bad);
     } catch (e) { toast(e.message, true); }
