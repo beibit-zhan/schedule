@@ -152,7 +152,7 @@
   function render() {
     if (!active) return;
     const has = st && st.lessons.length;
-    const acts = `<div class="acts"><button class="btn ghost" data-a="template">Excel үлгісін жүктеп алу</button><button class="btn ${has ? 'ghost' : ''}" data-a="import">Excel-ден импорттау</button>${has ? `<button class="btn ghost" data-a="gen" ${running ? 'disabled' : ''}>${running ? 'Кесте құрылуда…' : 'Генерациялау'}</button><button class="btn ghost" data-a="undo" ${undo.length ? '' : 'disabled'}>Кері қайтару</button><button class="btn ghost danger" data-a="wipe" ${running ? 'disabled' : ''}>Кестені өшіру</button><button class="btn mark" data-a="publish" ${running ? 'disabled' : ''}>Жариялау</button>` : `${undo.length ? '<button class="btn ghost" data-a="undo">Кері қайтару</button>' : ''}${pubRev && (dirty || base !== pubRev) ? '<button class="btn ghost danger" data-a="wipe">Жарияланған кестені өшіру</button>' : ''}`}</div>`;
+    const acts = `<div class="acts"><button class="btn ghost" data-a="template">Excel үлгісін жүктеп алу</button><button class="btn ${has ? 'ghost' : ''}" data-a="import">Excel-ден импорттау</button>${has ? `<button class="btn ghost" data-a="gen" ${running ? 'disabled' : ''}>${running ? 'Кесте құрылуда…' : 'Генерациялау'}</button><button class="btn ghost" data-a="undo" ${undo.length ? '' : 'disabled'}>Кері қайтару</button><button class="btn ghost" data-a="print" ${running ? 'disabled' : ''}>Басып шығару</button><button class="btn ghost danger" data-a="wipe" ${running ? 'disabled' : ''}>Кестені өшіру</button><button class="btn mark" data-a="publish" ${running ? 'disabled' : ''}>Жариялау</button>` : `${undo.length ? '<button class="btn ghost" data-a="undo">Кері қайтару</button>' : ''}${pubRev && (dirty || base !== pubRev) ? '<button class="btn ghost danger" data-a="wipe">Жарияланған кестені өшіру</button>' : ''}`}</div>`;
     let body = '';
     if (!has) body = `<div class="empty"><h2>Сабақтар әлі жүктелмеген</h2><ol><li>Excel үлгісін жүктеп алып, оқытушы, пән, топ және аптасына неше рет екенін толтырыңыз.</li><li>Толтырылған файлды импорттаңыз.</li><li>«Генерациялау» батырмасы кестені өзі құрады.</li></ol>${API.demo ? '<button class="btn ghost" data-a="sample">Мысал деректермен көру</button>' : ''}</div>`;
     else {
@@ -178,6 +178,7 @@
   }
   const acting = {
     template: () => UI.download(Xlsx.template(), 'sabaq-kestesi-ulgi.xlsx'),
+    print: () => Print.open(st, kind, ''),
     import: pickFile, gen: run, add: () => edit(null),
     undo() { if (undo.length) { st = JSON.parse(undo.pop()); touched(); } },
     async out() { try { await flush(); } catch (e) { return toast('Өзгеріс сақталмады, шықпай тұра тұрыңыз.', true); } API.logout(); st = null; login(); },

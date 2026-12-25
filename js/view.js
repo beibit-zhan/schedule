@@ -48,7 +48,7 @@
       const ok = Sched.names(st, kind).includes(name);
       root().innerHTML = `<header class="board"><div class="in"><a class="back" href="#">Басқа кестені таңдау</a><h1>${esc(name)}</h1>${ruler(st)}</div></header>
         <div class="wrap">${ok ? grid(st, kind, name, opt) + `<div class="under">${upd}${Sched.of(st, kind, name).some(l => l.week) ? '<p class="upd">Алымы, бөлімі — екі аптада бір рет болатын сабақтар. Осы аптада жоқ сабақ бозғылт көрсетілген.</p>' : ''}<button class="btn ghost" id="print">Басып шығару</button></div>` : `<div class="empty"><h2>Бұл атаумен сабақ табылмады</h2><p>Кесте өзгерген болуы мүмкін. <a href="#">Тізімнен таңдаңыз</a>.</p></div>`}</div>`;
-      if (ok) { wireDays(root(), opt); document.getElementById('print').onclick = () => window.print(); API.store.set('sch_last', link(kind, name)); }
+      if (ok) { wireDays(root(), opt); document.getElementById('print').onclick = () => Print.run(data.schedule, kind, [name], 'each'); API.store.set('sch_last', link(kind, name)); }
       document.title = name + ' · Сабақ кестесі'; return;
     }
     document.title = 'Сабақ кестесі';
@@ -57,7 +57,8 @@
       <div class="tabs" role="group" aria-label="Кесте түрі">${Object.keys(KINDS).map(k => `<button type="button" data-k="${k}" aria-pressed="${k === tab}">${KINDS[k]}</button>`).join('')}</div>
       <input type="search" id="q" autocomplete="off">
       ${ln && Sched.names(st, lm[1]).includes(ln) ? `<p class="last">Соңғы ашқаныңыз: <a href="${esc(last)}">${esc(ln)}</a></p>` : ''}
-      <div id="list"></div>${upd}</div>`;
+      <div id="list"></div><div class="under">${upd}<button class="btn ghost" id="printall">Кестелерді басып шығару</button></div></div>`;
+    document.getElementById('printall').onclick = () => Print.open(data.schedule, tab, '');
     const q = document.getElementById('q'), list = document.getElementById('list');
     const fill = () => {
       q.placeholder = FIND[tab]; q.setAttribute('aria-label', FIND[tab]);
