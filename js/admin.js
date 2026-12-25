@@ -63,7 +63,16 @@
   }
   async function apply(r) {
     const { state, kept } = Xlsx.toState(r, st), n = state.lessons.length;
-    if (st && st.lessons.length && !await UI.confirm('Жаңа тізіммен ауыстыру керек пе?', `Файлда ${n} сабақ бар. Бұрынғы ${st.lessons.length} сабақ ауысады. Өзгермеген ${kept} сабақ өз орнында қалады.`, 'Ауыстыру')) return;
+    if (st && st.lessons.length) {
+      const m = Xlsx.merge(r, st), some = a => esc(a.slice(0, 12).join(', ')) + (a.length > 12 ? ` және тағы ${a.length - 12}` : ''), all = names('g'), inFile = new Set(m.added.concat(m.updated)), lost = all.filter(g => !inFile.has(g));
+      const a = await UI.dialog(`<h2>Файлды қосу керек пе, әлде бәрін ауыстыру керек пе?</h2><p><b>Қосу:</b> ${[m.added.length && `жаңа топтар қосылады (${some(m.added)})`, m.updated.length && `мына топтардың сабағы файлдағыдай жаңарады: ${some(m.updated)}`, lost.length && 'қалған топтар орнында қалады'].filter(Boolean).join('; ')}. Қоңырау уақыты мен оқу күндері өзгермейді.</p><p><b>Бәрін ауыстыру:</b> тек файлдағы ${n} сабақ қалады.${lost.length ? ` Мына топтар өшеді: ${some(lost)}.` : ` Өзгермеген ${kept} сабақ өз орнында тұрады.`}</p>`,
+        [{ t: 'Болдырмау', v: null, c: 'ghost' }, { t: 'Бәрін ауыстыру', v: 'all', c: lost.length ? 'ghost danger' : 'ghost' }, { t: 'Қосу', v: 'add' }]);
+      if (!a) return;
+      if (a.v === 'add') {
+        change(() => { st = m.state; kind = 'g'; name = m.added[0] || m.updated[0]; });
+        return toast('Қосылды. Енді «Генерациялау» басып, «Орналаспағанын қосу» таңдаңыз.');
+      }
+    }
     const set = () => { st = state; name = ''; };
     st ? change(set) : (set(), touched());
     toast(`${n} сабақ импортталды. Енді «Генерациялау» батырмасын басыңыз.`);

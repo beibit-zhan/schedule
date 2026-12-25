@@ -218,6 +218,22 @@ var Xlsx = (function () {
     });
     return { state: { settings: Object.assign({ weekA: (old && old.settings.weekA) || '' }, imp.settings), shifts: imp.shifts, off: imp.off, reasons: {}, lessons }, kept };
   }
-  return { HEAD, SET, SAMPLE, template, book, read, toState, loose };
+  // Файлды бұрынғы кестеге қосады. Файлдағы топтардың сабағы жаңарады, қалған топтар орнында қалады.
+  // Қоңырау уақыты мен оқу күндері бұрынғысынша. → { state, added, updated: топ атаулары }
+  function merge(imp, old) {
+    const seed = list => { const c = canon(loose); list.forEach(x => x && c(x)); return c; }, L = old.lessons;
+    const G = seed(L.flatMap(l => l.groups)), T = seed(L.map(l => l.teacher)), P = seed(L.map(l => l.subject)), R = seed(L.map(l => l.room)), before = new Set(L.flatMap(l => l.groups));
+    const loads = imp.loads.map(l => Object.assign({}, l, { teacher: T(l.teacher), subject: P(l.subject), groups: Array.from(new Set(l.groups.map(G))), room: l.room ? R(l.room) : '' }));
+    const keys = (o, f) => { const r = {}; Object.keys(o).forEach(k => { r[f(k)] = o[k]; }); return r; };
+    const fresh = toState({ settings: old.settings, shifts: {}, off: {}, loads }, old).state.lessons;
+    // Топ файлда жеке жолмен берілсе, толық жаңарады. Тек ортақ сабақта (А, Ә) аталған топтың өз сабақтары сақталады.
+    const own = new Set(loads.filter(l => l.groups.length === 1).map(l => l.groups[0])), sig = l => loose([l.teacher, l.subject].concat(l.groups).join('|')), inFile = new Set(loads.map(sig));
+    const rest = L.filter(l => !inFile.has(sig(l)) && !l.groups.every(g => own.has(g))), used = new Set(rest.map(l => l.id)); let n = 0;
+    fresh.forEach(l => { do l.id = 'l' + (++n); while (used.has(l.id)); });
+    const reasons = {}; rest.forEach(l => { if (old.reasons && old.reasons[l.id]) reasons[l.id] = old.reasons[l.id]; });
+    const names = Array.from(new Set(loads.flatMap(l => l.groups)));
+    return { state: { settings: old.settings, shifts: Object.assign({}, old.shifts, keys(imp.shifts, G)), off: Object.assign({}, old.off, keys(imp.off, T)), reasons, lessons: rest.concat(fresh) }, added: names.filter(g => !before.has(g)), updated: names.filter(g => before.has(g)) };
+  }
+  return { merge, HEAD, SET, SAMPLE, template, book, read, toState, loose };
 })();
 if (typeof module !== 'undefined') module.exports = Xlsx;

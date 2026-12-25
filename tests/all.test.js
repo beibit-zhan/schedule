@@ -13,6 +13,19 @@ test('Excel: үлгі → оқу', async () => {
   state.lessons = S.generate(state, { ms: 200 }).lessons;
   const again = X.toState(r, state); A.equal(again.kept, 6); A.deepEqual(again.state.lessons.map(l => l.week), state.lessons.map(l => l.week)); A.deepEqual(again.state.lessons.map(l => l.day), state.lessons.map(l => l.day));
 });
+test('Excel: қосу бұрынғы топтарды сақтайды', async () => {
+  const base = async rows => X.read(ab(X.template(rows)));
+  const a = X.toState(await base([['Ли Е.', 'Физика', 'А-1', '2', '1', 'Жұма'], ['Ким О.', 'Тарих', 'А-1, А-2', '1', '', ''], ['Ким О.', 'Химия', 'А-2', '1', '', '']])).state;
+  a.lessons = S.generate(a, { ms: 200 }).lessons; a.settings.weekA = '2026-12-21';
+  const m = X.merge(await base([['ли е', 'Физика', 'Б-1', '1', '1', '']]), a); // жаңа топ
+  A.deepEqual(m.added, ['Б-1']); A.deepEqual(m.updated, []); A.equal(m.state.lessons.length, 5);
+  a.lessons.forEach(l => A.deepEqual(m.state.lessons.find(x => x.id === l.id), l)); A.equal(m.state.lessons[4].teacher, 'Ли Е.');
+  A.equal(new Set(m.state.lessons.map(l => l.id)).size, 5); A.deepEqual(m.state.off, { 'Ли Е.': [4] }); A.deepEqual(m.state.settings, a.settings);
+  const u = X.merge(await base([['Ли Е.', 'Физика', 'A-1', '2', '1', ''], ['Ким О.', 'Тарих', 'А-1, А-2', '1', '', '']]), a); // бар топ (латын A)
+  A.deepEqual(u.updated, ['А-1', 'А-2']); const by = l => l.subject + l.groups + l.day + l.slot;
+  A.deepEqual(u.state.lessons.map(by).sort(), a.lessons.map(by).sort()); // А-2 химиясы сақталды, қайталанбады
+  const g = S.generate(m.state, { ms: 200, keep: true }).lessons; A.deepEqual(g.slice(0, 4), a.lessons); A.ok(g[4].day >= 0);
+});
 test('Excel: қателер жол нөмірімен', async () => {
   const r = await X.read(ab(X.template([['А', 'П', 'Т', '0,7', '', ''], ['А', '', 'Т', '1', '', ''], ['А', 'П', 'Т', '1', '', 'Бейбі']])));
   A.equal(r.errors.length, 3); A.match(r.errors[0], /2-жол.*Бүтін/); A.match(r.errors[1], /3-жол: пән/); A.match(r.errors[2], /4-жол.*Бейбі/);
