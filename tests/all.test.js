@@ -122,6 +122,14 @@ test('Екі тіл: әр мәтіннің орысшасы бар', () => {
   const ru = I.make('ru'), x = 3; A.equal(ru`${x}-жұпқа ауысты`, 'Перенесено на 3-ю пару'); A.equal(I.make('kk')`${x}-жұпқа ауысты`, '3-жұпқа ауысты');
   A.equal(I.msg('Құпиясөз қате.', 'ru'), 'Неверный пароль.'); A.equal(I.msg('А-9 тобы: аптасына 6 сабақ жазылған, ал уақыт 4 жұпқа ғана жетеді (күніне ең көбі 4)', 'ru'), 'Группа А-9: указано занятий в неделю 6, а времени хватает только на пар: 4 (в день не больше 4)');
 });
+test('Нұсқаулық: екі тілде бірдей құрылым, батырма атаулары сайттағыдай', () => {
+  const I = require('../js/i18n.js'), box = { window: {} }; vm.runInNewContext(fs.readFileSync(__dirname + '/../js/help.js', 'utf8'), box); const T = box.window.Help.TEXT;
+  const shape = l => JSON.stringify(['user', 'admin'].map(w => T[l][w].map(([, a]) => a.map(x => typeof x === 'string' ? 'p' : (x.ol ? 'ol' : 'ul') + (x.ol || x.ul).length)))); A.equal(shape('kk'), shape('ru'));
+  const bold = l => Array.from(JSON.stringify(T[l]).matchAll(/\*\*(.+?)\*\*/g), m => m[1]).filter(x => !/:$/.test(x)), kk = bold('kk'), ru = bold('ru'); A.equal(kk.length, ru.length);
+  const free = new Set(['PDF ретінде сақтау', 'Негізгі экранға қосу', '0,5', '+', 'Алымы', 'Бөлімі', 'қайшылық бар', 'Соңғы ашқаныңыз', 'Осы апта', 'Орналаспаған сабақтар', '«Сессия аяқталды»', '«Кесте басқа құрылғыда өзгертілген»', '«Сақталмады»']);
+  const code = fs.readdirSync(__dirname + '/../js').filter(f => !/help|i18n/.test(f)).map(f => fs.readFileSync(__dirname + '/../js/' + f, 'utf8')).join('');
+  kk.forEach((k, i) => { if (free.has(k)) return; A.ok(code.includes('tr`' + k + '`'), 'Мұндай батырма жоқ: ' + k); A.equal(ru[i], I.RU[k], k); });
+});
 test('Excel: орысша үлгі', async () => {
   const rows = [['Ли Е.', 'Физика', 'А-9-26', '2', '101', 'Пн и Пятница'], ['Ким О., Ли Е.', 'Химия', 'А-9-26', '0,5', '', '']], r = await X.read(X.template(rows, null, 'ru').buffer);
   A.deepEqual(r.errors, []); A.deepEqual(r.settings.days, [0, 1, 2, 3, 4]); A.equal(r.settings.bells.length, 6); A.deepEqual(r.off, { 'Ли Е.': [0, 4] }); A.equal(r.loads[1].teacher, 'Ким О., Ли Е.');
