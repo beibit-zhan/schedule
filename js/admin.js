@@ -168,13 +168,18 @@
 
   // ---------- аяқталған сабақтар ----------
   // Таңдалған топтың (оқытушының, кабинеттің) пәндері, әрқайсысы бір галочка
+  let every = false, find = ''; // every: барлық топтың пәні
   function courses() {
-    const m = new Map(); Sched.of(st, kind, name).forEach(l => { const k = JSON.stringify([l.subject, l.teacher, l.groups]); m.has(k) ? m.get(k).push(l) : m.set(k, [l]); });
-    return Array.from(m.values()).sort((a, b) => a[0].subject.localeCompare(b[0].subject, 'kk', { numeric: true }));
+    const m = new Map(); (every ? st.lessons : Sched.of(st, kind, name)).forEach(l => { const k = JSON.stringify([l.subject, l.teacher, l.groups]); m.has(k) ? m.get(k).push(l) : m.set(k, [l]); });
+    return Array.from(m.values()).sort((a, b) => (every ? a[0].groups[0].localeCompare(b[0].groups[0], 'kk', { numeric: true }) : 0) || a[0].subject.localeCompare(b[0].subject, 'kk', { numeric: true }));
   }
   function finished() {
     const all = courses(), done = a => a.every(l => Sched.isDone(st, l)), n = all.filter(done).length;
-    return `<section class="done"><h2>${tr`Аяқталған сабақты белгілеу`}${n ? `: ${n}` : ''}</h2><p class="tip">${tr`Пән аяқталса, галочка қойыңыз: ол кестеден алынады. Галочканы алсаңыз, бұрынғы орнына қайтады.`}</p><div>${all.map((a, i) => { const l = a[0], c = String(a.reduce((s, x) => s + (x.week ? 0.5 : 1), 0)).replace('.', ','); return `<label class="${done(a) ? 'off' : ''}"><input type="checkbox" data-done="${i}" ${done(a) ? 'checked' : ''} ${running ? 'disabled' : ''}><span><b>${esc(l.subject)}</b><span>${esc([kind !== 't' || l.teacher !== name ? l.teacher : '', kind !== 'g' || l.groups.length > 1 ? l.groups.join(', ') : ''].filter(Boolean).join('; '))}; ${tr`аптасына ${c} рет`}</span></span></label>`; }).join('')}</div></section>`;
+    return `<section class="done"><h2>${tr`Аяқталған сабақты белгілеу`}${n ? `: ${n}` : ''}</h2><p class="tip">${tr`Пән аяқталса, галочка қойыңыз: ол кестеден алынады. Галочканы алсаңыз, бұрынғы орнына қайтады.`}</p><div class="bar"><div class="tabs" role="group" aria-label="${tr`Аяқталған сабақты белгілеу`}">${[[0, name], [1, tr`Барлық пән`]].map(([v, t]) => `<button type="button" data-every="${v}" aria-pressed="${every === !!v}">${esc(t)}</button>`).join('')}</div><input type="search" id="fq" value="${esc(find)}" placeholder="${tr`Пәнді, оқытушыны немесе топты іздеу`}" aria-label="${tr`Пәнді, оқытушыны немесе топты іздеу`}" autocomplete="off"></div><p id="fn" hidden>${tr`Ештеңе табылмады.`}</p><div class="list">${all.map((a, i) => { const l = a[0], c = String(a.reduce((s, x) => s + (x.week ? 0.5 : 1), 0)).replace('.', ','); return `<label class="${done(a) ? 'off' : ''}"><input type="checkbox" data-done="${i}" ${done(a) ? 'checked' : ''} ${running ? 'disabled' : ''}><span><b>${esc(l.subject)}</b><span>${esc([every || kind !== 'g' || l.groups.length > 1 ? l.groups.join(', ') : '', every || kind !== 't' || l.teacher !== name ? l.teacher : ''].filter(Boolean).join('; '))}; ${tr`аптасына ${c} рет`}</span></span></label>`; }).join('')}</div></section>`;
+  }
+  function filter() {
+    const f = Xlsx.loose(find); let n = 0; root().querySelectorAll('.done .list label').forEach(x => { x.hidden = !!f && !Xlsx.loose(x.textContent).includes(f); if (!x.hidden) n++; });
+    const e = document.getElementById('fn'); if (e) e.hidden = n > 0;
   }
   function mark(i, on) {
     const ids = courses()[i].map(l => l.id); change(() => { st = Sched.finish(st, ids, on); });
@@ -210,6 +215,8 @@
     const who = document.getElementById('who'); if (who) who.onchange = () => { name = who.value; render(); };
     root().querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; name = ''; render(); });
     root().querySelectorAll('[data-done]').forEach(b => b.onchange = () => mark(+b.dataset.done, b.checked));
+    root().querySelectorAll('[data-every]').forEach(b => b.onclick = () => { every = b.dataset.every === '1'; render(); root().querySelector(`[data-every="${b.dataset.every}"]`).focus({ preventScroll: true }); });
+    const fq = document.getElementById('fq'); if (fq) { fq.oninput = () => { find = fq.value; filter(); }; filter(); }
     root().querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const w = +b.dataset.w; if (w !== View.thisWeek(st)) change(() => { st.settings.weekA = Sched.weekStart(new Date(), w - 1); }); });
     root().querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const l = byId(b.dataset.go); kind = 'g'; name = l.groups[0]; opt.day = l.day; render(); edit(l.id); });
     root().querySelectorAll('[data-a]').forEach(b => b.onclick = () => acting[b.dataset.a](b));
