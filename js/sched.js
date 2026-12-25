@@ -216,7 +216,22 @@ var Sched = (function () {
     return items;
   }
   const changesOf = items => items.filter(x => x.from ? !x.to || !same(x.from, x.to) : x.to).map(x => ({ from: x.from, to: x.to, item: x }));
-  return { rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  // Келмейтін оқытушының сол күнгі сабақтары және әрқайсысына бос оқытушылар.
+  // Алдымен осы пәнді беретіндер, сосын осы топқа беретіндер; олардың ішінде сол күні сабағы барлар алда
+  function cover(st, items, who) {
+    const live = items.map(x => x.to).filter(Boolean), here = new Set(live.flatMap(teachers)), key = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim(), used = new Set();
+    const gone = new Set(items.filter(x => x.from).flatMap(x => teachers(x.from)).filter(t => !here.has(t))); // бүгін келмейтін болып шыққандар
+    return items.filter(x => x.to && teachers(x.to).includes(who)).sort((a, b) => a.to.slot - b.to.slot).map(item => {
+      const l = item.to, two = teachers(l).length > 1, busy = new Set(live.filter(o => o.slot === l.slot).flatMap(teachers));
+      const free = names(st, 't').filter(t => t !== who && !busy.has(t) && !gone.has(t) && !((st.off || {})[t] || []).includes(l.day)).map(t => {
+        const mine = st.lessons.filter(o => teachers(o).includes(t)), group = mine.find(o => o.groups.some(g => l.groups.includes(g))), same = mine.some(o => key(o.subject) === key(l.subject));
+        return { name: t, why: same ? 'subject' : group ? 'group' : '', subject: two || same || !group ? l.subject : group.subject, rank: (same ? 0 : group ? 2 : 4) + (here.has(t) ? 0 : 1) };
+      }).sort((a, b) => a.rank - b.rank);
+      const best = two ? null : free.find(f => f.why && !used.has(l.slot + f.name)); if (best) used.add(l.slot + best.name);
+      return { item, two, free, pick: two ? 'solo' : best ? best.name : 'off' };
+    });
+  }
+  return { cover, rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

@@ -66,7 +66,9 @@
   function draw() {
     if (!active) return;
     const st = D.schedule, d = Sched.parseDate(date), list = Sched.changesOf(items), saved = D.days[date], conf = Sched.conflicts(world()), other = Object.keys(D.days).filter(x => x !== date).sort().reverse().slice(0, 12), y = scrollY;
+    const away = Array.from(items.flatMap(x => x.to ? Sched.teachers(x.to) : []).reduce((m, t) => m.set(t, (m.get(t) || 0) + 1), new Map())).sort((a, b) => a[0].localeCompare(b[0], 'kk'));
     page(`<div class="bar"><label class="date">${tr`Күні`}<input type="date" id="date" value="${date}" required></label><p><b>${human(date)}</b>${st.lessons.some(l => l.week) ? `, ${tr`${Sched.WEEKS[Sched.weekOf(st.settings, d)].toLowerCase()} аптасы`}` : ''}</p>${other.length ? `<label class="date">${tr`Бұрын жасалғандары`}<select id="other"><option value="">${tr`Таңдаңыз`}</option>${other.map(x => `<option value="${x}">${human(x)}${D.days[x].show ? '' : ' ' + tr`(жарияланбаған)`}</option>`).join('')}</select></label>` : ''}</div>
+      <div class="quick"><label>${tr`Кім келмейді?`}<select id="away"><option value="">${tr`Оқытушыны таңдаңыз`}</option>${away.map(([t, n]) => `<option value="${esc(t)}">${esc(t)} (${n})</option>`).join('')}</select></label><p class="tip">${tr`Оның осы күнгі барлық сабағы бірден шығады, орнына бос оқытушы ұсынылады.`}</p></div>
       <p class="tip">${tr`Бұл — осы күнге арналған бөлек кесте, негізгі кесте өзгермейді. Сабақты басып ауыстырыңыз, бос ұяшыққа «+» арқылы сабақ қосыңыз.`}</p>
       <div class="acts"><button class="btn mark" data-a="show" ${dirty || (list.length && !(saved && saved.show)) ? '' : 'disabled'}>${saved && saved.show ? tr`Өзгерісті жариялау` : tr`Жариялау`}</button>${saved && saved.show ? '<button class="btn ghost" data-a="save">' + tr`Қолданушылардан жасыру` + '</button>' : `<button class="btn ghost" data-a="save" ${dirty ? '' : 'disabled'}>${tr`Жарияламай сақтау`}</button>`}<button class="btn ghost" data-a="list" ${list.length ? '' : 'disabled'}>${tr`Ауыстыруларды басып шығару`}</button><button class="btn ghost" data-a="day">${tr`Толық кестені басып шығару`}</button><button class="btn ghost danger" data-a="reset" ${list.length ? '' : 'disabled'}>${tr`Бәрін қайтару`}</button></div>
       <section><h2>${tr`Ауыстырулар: ${list.length}`}</h2>${list.length ? changes(list, 'chlist') : '<p class="tip">' + tr`Әзірге өзгеріс жоқ.` + '</p>'}</section>
@@ -81,6 +83,7 @@
     const s = document.getElementById('q'); s.oninput = () => { q = s.value; fill(); }; fill(); window.scrollTo(0, y);
     const go = async x => { if (!Sched.parseDate(x) || x === date) return; if (dirty && !await UI.confirm(tr`Сақталмаған өзгеріс бар`, tr`${human(date)} күнгі сақталмаған өзгеріс жоғалады.`, tr`Басқа күнге өту`)) return draw(); q = ''; pick(x); };
     document.getElementById('date').onchange = e => go(e.target.value); const o = document.getElementById('other'); if (o) o.onchange = () => go(o.value);
+    const aw = document.getElementById('away'); aw.onchange = () => { const t = aw.value; aw.value = ''; if (t) absent(t); };
     root().querySelectorAll('[data-a]').forEach(b => b.onclick = () => act[b.dataset.a](b));
   }
   function status() { const el = document.getElementById('status'), s = D.days[date]; if (el) el.textContent = dirty ? tr`Сақталмаған өзгеріс бар.` : !s ? '' : s.show ? tr`Жарияланды: ${UI.date(s.updated)}` : tr`Сақталды, қолданушыларға көрінбейді.`; }
@@ -100,6 +103,24 @@
     list: () => printList(date, Sched.changesOf(items)), day: () => printDay(D.schedule, date, items),
     async reset() { if (await UI.confirm(tr`Барлық ауыстыруды қайтару керек пе?`, tr`${human(date)} күні негізгі кестедегідей болады. Сақтаған соң ғана күшіне енеді.`, tr`Қайтару`)) { items = Sched.daySheet(D.schedule, date, []); touch(); } }
   };
+  // Келмейтін оқытушы: барлық сабағы бір терезеде
+  async function absent(who) {
+    const rows = Sched.cover(Object.assign({}, D.schedule, { off: Object.assign({}, D.schedule.off, D.off) }), items, who), why = { subject: tr`осы пәнді береді`, group: tr`осы топқа береді` };
+    const row = (r, i) => { const l = r.item.to, o = (v, t) => `<option value="${esc(v)}" ${v === r.pick ? 'selected' : ''}>${esc(t)}</option>`; return `<div class="cov"><p><b>${tr`${l.slot + 1}-жұп`}, ${esc(l.groups.join(', '))}</b><br>${esc(l.subject)}</p><label>${tr`Орнына`}<select name="r${i}">${r.two ? o('solo', tr`${Sched.teachers(l).filter(t => t !== who).join(', ')} өзі өткізеді`) : ''}${o('off', tr`Сабақ болмайды`)}${o('', tr`Өзгеріссіз қалдыру`)}${r.free.map(f => o(f.name, f.name + (f.why ? ` (${why[f.why]})` : ''))).join('')}</select></label><small></small></div>`; };
+    const a = await UI.dialog(`<h2>${tr`${esc(who)} келмейді`}</h2><p>${tr`${human(date)}. Ұсынылған оқытушыларды тексеріп, керегін өзгертіңіз.`}</p>${rows.map(row).join('')}<button type="button" class="btn ghost" id="alloff">${tr`Барлық сабағы болмайды`}</button>`,
+      [{ t: tr`Болдырмау`, v: null, c: 'ghost' }, { t: tr`Параққа енгізу`, v: 'ok' }], d => {
+        const f = d.querySelector('form'), hint = () => d.querySelectorAll('.cov').forEach((x, i) => { const r = rows[i], c = r.free.find(z => z.name === f['r' + i].value), twice = c && rows.some((z, k) => k !== i && z.item.to.slot === r.item.to.slot && f['r' + k].value === c.name); x.querySelector('small').textContent = twice ? tr`Бұл оқытушы осы жұпта екі рет таңдалды.` : c && c.subject !== r.item.to.subject ? tr`Пәні ауысады: ${c.subject}` : ''; });
+        f.addEventListener('change', hint); d.querySelector('#alloff').onclick = () => { rows.forEach((_, i) => { f['r' + i].value = 'off'; }); hint(); }; hint();
+      });
+    if (!a) return;
+    rows.forEach((r, i) => {
+      const v = a.f['r' + i], x = r.item, l = x.to, c = r.free.find(z => z.name === v);
+      if (v === 'off') { if (x.from) x.to = null; else items = items.filter(z => z !== x); }
+      else if (v === 'solo') x.to = Object.assign({}, l, { teacher: Sched.teachers(l).filter(t => t !== who).join(', ') });
+      else if (c) x.to = Object.assign({}, l, { teacher: Sched.teachers(l).map(t => t === who ? c.name : t).join(', '), subject: c.subject });
+    });
+    touch(); toast(tr`Параққа енгізілді. Тексеріп, «Жариялау» басыңыз.`);
+  }
   async function edit(item, group, slot) {
     const st = D.schedule, day = Sched.dayOf(Sched.parseDate(date)), l = item ? item.to || item.from : { subject: '', teacher: '', groups: [group], room: '', slot }, id = item ? item.id : 'x' + Date.now().toString(36);
     const teachers = Sched.names(st, 't'), known = (k, v) => { v = v.replace(/\s+/g, ' ').trim(); return Sched.names(st, k).find(x => Xlsx.loose(x) === Xlsx.loose(v)) || v; };

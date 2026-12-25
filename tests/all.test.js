@@ -99,6 +99,15 @@ test('Оқытушы атын өзгерту және біріктіру', () =>
   const r = S.rename(st, 'Б', 'В'); A.deepEqual(r.lessons.map(l => l.teacher), ['А, В', 'В', 'АБ']); A.deepEqual(r.off, { 'А': [1], 'В': [1, 3] });
   const m = S.rename(st, 'Б', 'А'); A.deepEqual(m.lessons.map(l => l.teacher), ['А', 'А', 'АБ']); A.deepEqual(m.off, { 'А': [1, 3] }); A.equal(JSON.stringify(st), was);
 });
+test('Ауыстыру: келмейтін оқытушының сабақтарын жабу', () => {
+  const L = (id, teacher, subject, g, day, slot) => ({ id, teacher, subject, groups: [g], room: '', day, slot, week: 0 });
+  const st = { settings: { days: [0, 1], bells: [{}, {}] }, off: { Ж: [0] }, lessons: [L('1', 'А', 'Физика', 'Т1', 0, 0), L('2', 'А', 'Физика', 'Т2', 0, 1), L('3', 'Б', 'Химия', 'Т1', 1, 0), L('4', 'В', 'Физика', 'Т9', 1, 0), L('5', 'В', 'Физика', 'Т9', 0, 1), L('6', 'Ж', 'Физика', 'Т1', 1, 1), L('7', 'А, Б', 'Сурет', 'Т3', 0, 1)] };
+  const items = S.daySheet(st, '2026-12-28', []), r = S.cover(st, items, 'А');
+  A.equal(r.length, 3); A.equal(r[0].pick, 'В'); // пәні бірдей, бос
+  A.deepEqual(r[0].free.map(f => f.name), ['В', 'Б']); A.equal(r[0].free[1].subject, 'Химия'); // Ж бұл күні келмейді
+  const by = g => r.find(x => x.item.to.groups[0] === g); A.equal(by('Т2').pick, 'off'); A.equal(by('Т3').pick, 'solo');
+  items.filter(x => x.from.teacher === 'В').forEach(x => { x.to = null; }); A.deepEqual(S.cover(st, items, 'А')[0].free.map(f => f.name), ['Б']); // В да келмейді
+});
 test('Екі тіл: әр мәтіннің орысшасы бар', () => {
   const I = require('../js/i18n.js'), fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../js'), miss = []; let n = 0;
   fs.readdirSync(dir).filter(f => f !== 'i18n.js').forEach(f => {
