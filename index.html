@@ -10,24 +10,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Sans+Condensed:wght@400;600;700&family=Fira+Sans:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
-<div id="demo" hidden>Демо режим: деректер тек осы браузерде сақталады, басқалар көрмейді.</div>
+<nav id="lang" aria-label="Тіл / Язык"><button type="button" data-l="kk" lang="kk">Қазақша</button><button type="button" data-l="ru" lang="ru">Русский</button></nav>
+<div id="demo" hidden data-ru="Демо-режим: данные хранятся только в этом браузере, другие их не видят.">Демо режим: деректер тек осы браузерде сақталады, басқалар көрмейді.</div>
 <main id="app"></main>
-<footer><a href="#admin" id="adm">Әкімші беті</a><span>Әзірлеуші: Худабай Бейбітжан</span></footer>
+<footer><a href="#admin" id="adm" data-ru="Администратор">Әкімші беті</a><span data-ru="Разработчик: Худабай Бейбітжан">Әзірлеуші: Худабай Бейбітжан</span></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="js/config.js?v=3"></script>
+<script src="js/i18n.js?v=1"></script>
 <script src="js/sha256.js?v=2"></script>
 <script src="js/core.js?v=3"></script>
-<script src="js/sched.js?v=6"></script>
-<script src="js/xlsx.js?v=5"></script>
-<script src="js/ui.js?v=2"></script>
+<script src="js/sched.js?v=7"></script>
+<script src="js/xlsx.js?v=6"></script>
+<script src="js/ui.js?v=3"></script>
 <script src="js/api.js?v=2"></script>
-<script src="js/view.js?v=5"></script>
-<script src="js/print.js?v=2"></script>
-<script src="js/subs.js?v=2"></script>
-<script src="js/admin.js?v=9"></script>
+<script src="js/view.js?v=6"></script>
+<script src="js/print.js?v=3"></script>
+<script src="js/subs.js?v=3"></script>
+<script src="js/admin.js?v=10"></script>
 <script src="js/app.js?v=3"></script>
 </body>
 </html>

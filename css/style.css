@@ -6,6 +6,7 @@ main{flex:1}h1,h2,p{margin:0}h1{font-size:clamp(30px,5vw,46px);line-height:1.1;f
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}a{color:var(--board)}
 :focus-visible{outline:3px solid #2f7de1;outline-offset:2px}.board :focus-visible{outline-color:var(--now)}
 #demo{background:var(--now);text-align:center;padding:6px 16px;font-size:15px}
+#lang{display:flex;justify-content:flex-end;gap:4px;background:var(--board2);padding:4px max(20px,calc((100% - 1240px)/2 + 20px))}#lang button{border:0;background:none;color:#d5e8e1;font-size:15px;padding:4px 12px;min-height:32px;border-radius:4px}#lang [aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600}#lang :focus-visible{outline-color:var(--now)}
 footer{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;width:100%;max-width:1240px;margin:0 auto;padding:28px 20px;color:var(--dim);font-size:15px}
 .in,.wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 20px}.wrap{padding-top:28px;padding-bottom:28px}
 .board{background:var(--board);color:#fff;padding:28px 0}.board .in{display:grid;gap:10px}.board a,.board .lnk{color:#d5e8e1;justify-self:start}
@@ -17,7 +18,7 @@ footer{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;wi
 /* таңдау */
 .tabs{display:inline-flex;gap:4px;background:#d9e5e0;border-radius:8px;padding:4px}.tabs button{border:0;background:none;border-radius:5px;padding:8px 18px;min-height:40px;font-weight:600}.tabs [aria-pressed=true]{background:#fff}
 input,select{border:1px solid #9fb3ab;border-radius:6px;background:#fff;padding:9px 12px;min-height:46px;width:100%;min-width:0}
-.pick{display:grid;gap:16px;justify-items:start}.pick input{max-width:480px;font-size:19px}.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;width:100%}.names.t{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.pick{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:start}.pick input{max-width:480px;font-size:19px}.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;width:100%}.names.t{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
 .names a{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 14px;font-weight:600;text-decoration:none;color:var(--ink);overflow-wrap:anywhere}.names a:hover{border-color:var(--board);background:#f7fbf9}
 .upd,.last,.tip{color:var(--dim);font-size:15.5px}.under{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-top:16px}
 /* кесте */
@@ -66,3 +67,4 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}a.btn.ghost{co
 .paper .gridbox{border:0}.paper .grid.day{min-width:0;color:#000;font-family:var(--cell)}.paper .grid.day th,.paper .grid.day td{border:.35mm solid #444!important;padding:1.2mm 1.5mm;height:auto}.paper .grid.day tr{break-inside:avoid}.paper .grid.day thead{display:table-header-group}.paper .gname{width:24mm}.paper .grid.day thead span{display:block;font-size:8pt;color:#000}.paper .les{font-size:9pt;line-height:1.2;padding:0}.paper .les span,.paper .les s{color:#000;font-size:8.5pt}.paper .les.chg{border:.5mm solid #000;padding:.8mm}
 .pl span{display:block}.pl i{font-style:normal;font-weight:600;border:.25mm solid #444;border-radius:.8mm;padding:0 1mm;font-size:.88em}.pl+.pl{margin-top:1.2mm;padding-top:1.2mm;border-top:.2mm dashed #777}
 @page{size:A4 landscape;margin:10mm}body{background:#fff;font-size:12pt}#demo,footer,.ruler,.back,.under,.days,#toast{display:none!important}.board{background:none;color:#000;padding:0}.board h1{font-size:20pt}.in,.wrap{padding:0 0 8pt;max-width:none}.gridbox{border-color:#000;overflow:visible}.grid{min-width:0}.grid th,.grid td{border-color:#777;background:none!important;box-shadow:none!important}.grid td{height:auto}.grid tr>*{display:table-cell!important}.les{font-size:10.5pt;padding:2pt}.les.alt *{color:#000!important}.les .wk{background:none!important;border:1px solid #777}}
+@media(max-width:480px){.tabs{max-width:100%}.tabs button{padding:8px 11px;min-width:0}}

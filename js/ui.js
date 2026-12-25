@@ -3,7 +3,7 @@
   const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let toastT;
   function toast(msg, bad) {
-    const t = document.getElementById('toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
+    const t = document.getElementById('toast'); t.textContent = I18n.msg(msg); t.className = 'show' + (bad ? ' bad' : '');
     clearTimeout(toastT); toastT = setTimeout(() => t.className = '', bad ? 6000 : 3000);
   }
   async function busy(btn, fn, label) {
@@ -27,7 +27,7 @@
       d.showModal(); onOpen && onOpen(d);
     });
   }
-  const confirm = (title, body, ok) => dialog(`<h2>${esc(title)}</h2><p>${esc(body)}</p>`, [{ t: 'Болдырмау', v: null, c: 'ghost' }, { t: ok, v: 'ok' }]).then(Boolean);
+  const confirm = (title, body, ok) => dialog(`<h2>${esc(title)}</h2><p>${esc(body)}</p>`, [{ t: tr`Болдырмау`, v: null, c: 'ghost' }, { t: ok, v: 'ok' }]).then(Boolean);
   const date = s => { const d = new Date(s); return s && !isNaN(d) ? d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
   function download(data, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
   window.UI = { root: () => document.getElementById('app'), esc, toast, busy, dialog, confirm, date, download };

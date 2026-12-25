@@ -5,9 +5,12 @@
 //  day = -1 → орналаспаған; week: 0 — әр апта, 1 — алымы (числитель), 2 — бөлімі (знаменатель)
 // =====================================================================
 var Sched = (function () {
-  const DAYS = ['Дүйсенбі', 'Сейсенбі', 'Сәрсенбі', 'Бейсенбі', 'Жұма', 'Сенбі', 'Жексенбі'];
+  // Worker мен Node-та аударма жоқ: мәтін қазақша қалады
+  const G = typeof globalThis === 'undefined' ? this : globalThis, tr = (G && G.tr) || ((s, ...v) => s.reduce((a, x, i) => a + v[i - 1] + x)), RU = G && G.LANG === 'ru';
+  const DAYS = RU ? ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'] : ['Дүйсенбі', 'Сейсенбі', 'Сәрсенбі', 'Бейсенбі', 'Жұма', 'Сенбі', 'Жексенбі'];
+  const SHORT = RU ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] : DAYS.map(d => d.slice(0, 3));
   const MAX_DAY = 4; // бір топқа күніне ең көбі осынша сабақ
-  const WEEKS = ['Әр апта', 'Алымы', 'Бөлімі'];
+  const WEEKS = RU ? ['Каждая неделя', 'Числитель', 'Знаменатель'] : ['Әр апта', 'Алымы', 'Бөлімі'];
   const placed = l => l.day >= 0, meet = (a, b) => !a.week || !b.week || a.week === b.week;
   // Берілген күн алымы (1) ма, бөлімі (2) ме. weekA — алымы аптасының дүйсенбісі; бос болса, 1 қыркүйек аптасы алымы саналады
   const monday = d => { const t = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); return t - (new Date(t).getUTCDay() + 6) % 7 * 864e5; };
@@ -31,20 +34,20 @@ var Sched = (function () {
   // Сабақты (day, slot) орнына қойса, қандай қайшылық болады. skip — есепке алынбайтын сабақтар
   function issues(st, l, day, slot, skip) {
     const out = [], g = x => x.groups.join(', ');
-    if (!st.settings.days.includes(day) || !st.settings.bells[slot]) return ['Бұл уақыт оқу күндеріне немесе қоңырау кестесіне кірмейді'];
+    if (!st.settings.days.includes(day) || !st.settings.bells[slot]) return [tr`Бұл уақыт оқу күндеріне немесе қоңырау кестесіне кірмейді`];
     const T = teachers(l), R = solo(l);
-    T.forEach(t => { if (isOff(st, t, day)) out.push(`${t}: ${DAYS[day].toLowerCase()} күні бос емес`); });
-    l.groups.forEach(x => { if (!shiftOk(st, x, slot)) out.push(`${slot + 1}-жұп ${x} тобының ауысымына кірмейді`); });
+    T.forEach(t => { if (isOff(st, t, day)) out.push(tr`${t}: ${DAYS[day].toLowerCase()} күні бос емес`); });
+    l.groups.forEach(x => { if (!shiftOk(st, x, slot)) out.push(tr`${slot + 1}-жұп ${x} тобының ауысымына кірмейді`); });
     l.groups.forEach(x => [1, 2].some(w => { // алымы мен бөлімі бөлек саналады
       if (l.week && l.week !== w) return false;
       const s = new Set(st.lessons.filter(o => o.id !== l.id && o.day === day && !(skip && skip.includes(o.id)) && (!o.week || o.week === w) && o.groups.includes(x)).map(o => o.slot));
-      return !s.has(slot) && s.size >= MAX_DAY && out.push(`${x} тобында ${DAYS[day].toLowerCase()} күні ${MAX_DAY} сабақтан артық болады`);
+      return !s.has(slot) && s.size >= MAX_DAY && out.push(tr`${x} тобында ${DAYS[day].toLowerCase()} күні ${MAX_DAY} сабақтан артық болады`);
     }));
     st.lessons.forEach(o => {
       if (o.id === l.id || o.day !== day || o.slot !== slot || !meet(o, l) || (skip && skip.includes(o.id))) return;
-      teachers(o).filter(t => T.includes(t)).forEach(t => out.push(`${t} бұл уақытта ${g(o)} тобында (${o.subject})`));
-      o.groups.filter(x => l.groups.includes(x)).forEach(x => out.push(`${x} тобында бұл уақытта ${o.subject} бар`));
-      rooms(o).filter(r => R.includes(r)).forEach(r => out.push(`${r} кабинетінде бұл уақытта ${g(o)} тобы`));
+      teachers(o).filter(t => T.includes(t)).forEach(t => out.push(tr`${t} бұл уақытта ${g(o)} тобында (${o.subject})`));
+      o.groups.filter(x => l.groups.includes(x)).forEach(x => out.push(tr`${x} тобында бұл уақытта ${o.subject} бар`));
+      rooms(o).filter(r => R.includes(r)).forEach(r => out.push(tr`${r} кабинетінде бұл уақытта ${g(o)} тобы`));
     });
     return out;
   }
@@ -213,7 +216,7 @@ var Sched = (function () {
     return items;
   }
   const changesOf = items => items.filter(x => x.from ? !x.to || !same(x.from, x.to) : x.to).map(x => ({ from: x.from, to: x.to, item: x }));
-  return { rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  return { rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

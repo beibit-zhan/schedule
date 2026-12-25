@@ -99,6 +99,24 @@ test('Оқытушы атын өзгерту және біріктіру', () =>
   const r = S.rename(st, 'Б', 'В'); A.deepEqual(r.lessons.map(l => l.teacher), ['А, В', 'В', 'АБ']); A.deepEqual(r.off, { 'А': [1], 'В': [1, 3] });
   const m = S.rename(st, 'Б', 'А'); A.deepEqual(m.lessons.map(l => l.teacher), ['А', 'А', 'АБ']); A.deepEqual(m.off, { 'А': [1, 3] }); A.equal(JSON.stringify(st), was);
 });
+test('Екі тіл: әр мәтіннің орысшасы бар', () => {
+  const I = require('../js/i18n.js'), fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../js'), miss = []; let n = 0;
+  fs.readdirSync(dir).filter(f => f !== 'i18n.js').forEach(f => {
+    const s = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of s.matchAll(/\btr`/g)) {
+      let i = m.index + 3, key = '';
+      while (s[i] !== '`') { if (s.startsWith('${', i)) { let d = 1; i += 2; while (d) { d += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0; i++; } key += '{}'; } else key += s[i++]; }
+      n++; const t = I.RU[key]; if (!t || !Array.from(key.matchAll(/\{\}/g)).every((_, k) => t.includes(`{${k}}`))) miss.push(f + ': ' + key);
+    }
+  });
+  A.deepEqual(miss, []); A.ok(n > 250);
+  const ru = I.make('ru'), x = 3; A.equal(ru`${x}-жұпқа ауысты`, 'Перенесено на 3-ю пару'); A.equal(I.make('kk')`${x}-жұпқа ауысты`, '3-жұпқа ауысты');
+  A.equal(I.msg('Құпиясөз қате.', 'ru'), 'Неверный пароль.'); A.equal(I.msg('А-9 тобы: аптасына 6 сабақ жазылған, ал уақыт 4 жұпқа ғана жетеді (күніне ең көбі 4)', 'ru'), 'Группа А-9: указано занятий в неделю 6, а времени хватает только на пар: 4 (в день не больше 4)');
+});
+test('Excel: орысша үлгі', async () => {
+  const rows = [['Ли Е.', 'Физика', 'А-9-26', '2', '101', 'Пн и Пятница'], ['Ким О., Ли Е.', 'Химия', 'А-9-26', '0,5', '', '']], r = await X.read(X.template(rows, null, 'ru').buffer);
+  A.deepEqual(r.errors, []); A.deepEqual(r.settings.days, [0, 1, 2, 3, 4]); A.equal(r.settings.bells.length, 6); A.deepEqual(r.off, { 'Ли Е.': [0, 4] }); A.equal(r.loads[1].teacher, 'Ким О., Ли Е.');
+});
 test('Апта кезегі', () => {
   const d = (y, m, x) => new Date(y, m - 1, x); A.equal(S.weekOf({}, d(2026, 9, 1)), 1); A.equal(S.weekOf({}, d(2026, 9, 7)), 2);
   const now = d(2026, 12, 27), a = { weekA: S.weekStart(now) }, b = { weekA: S.weekStart(now, 1) }; A.equal(a.weekA, '2026-12-21');

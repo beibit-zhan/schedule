@@ -1,5 +1,6 @@
 // Сабақтардың Excel үлгісі (.xlsx) және толтырылған файлды оқу. Сыртқы кітапхана қолданылмайды.
 var Xlsx = (function () {
+  const G = typeof globalThis === 'undefined' ? this : globalThis, tr = (G && G.tr) || ((s, ...v) => s.reduce((a, x, i) => a + v[i - 1] + x));
   const DAYS = ['Дүйсенбі', 'Сейсенбі', 'Сәрсенбі', 'Бейсенбі', 'Жұма', 'Сенбі', 'Жексенбі'];
   const HEAD = ['Оқытушы', 'Пән', 'Топ', 'Аптасына неше рет', 'Кабинет', 'Бос емес күндері'];
   const SAMPLE = [
@@ -32,6 +33,31 @@ var Xlsx = (function () {
     ['9. Файлды .xlsx түрінде сақтап, сайттың әкімші бетінде импорттаңыз.'],
     [], ['Мысал (бұл парақ сайтқа жүктелмейді):'], HEAD
   ].concat(SAMPLE);
+  // Орысша үлгі: бағандардың реті қазақшамен бірдей, оқығанда екеуі де танылады
+  const RU_DAYS = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+  const RU_HEAD = ['Преподаватель', 'Предмет', 'Группа', 'Раз в неделю', 'Кабинет', 'Занятые дни'];
+  const RU_SET = [['Пара', 'Начало', 'Конец', 'Смена', '', 'День', 'Учебный день', '', 'Группа', 'Смена группы']].concat(SET.slice(1).map((r, i) => r.map((x, k) => k === 5 ? RU_DAYS[i] : k === 6 ? (x === 'иә' ? 'да' : 'нет') : x)));
+  const RU_SAMPLE = [
+    ['Ахметов А.', 'Информатика', 'А-9-26', '2', '305', 'Пятница'],
+    ['Серікова Г.', 'Казахский язык', 'А-9-26', '1', '210', ''],
+    ['Серікова Г.', 'Абаеведение', 'А-9-26', '0,5', '210', ''],
+    ['Омаров Т.', 'Физическая культура', 'А-9-26, Б-9-26', '2', 'Спортзал', 'Пн, Ср']
+  ];
+  const RU_HELP = [
+    ['Инструкция по заполнению'],
+    ['1. Заполните лист «Занятия». Одна строка — один предмет одного преподавателя в одной группе.'],
+    ['2. Раз в неделю: 1, 2 или больше. Если 2, занятия ставятся в разные дни.'],
+    ['    Если занятие раз в две недели (числитель/знаменатель): 0,5. Если раз в неделю и ещё раз в две недели: 1,5.'],
+    ['    Если занятие ведут несколько преподавателей (подгруппы), пишите через запятую. Например: Ахметов А., Серікова Г.'],
+    ['3. Группа: если несколько групп занимаются вместе, пишите через запятую. Например: А-9-26, Б-9-26.'],
+    ['4. Кабинет: можно оставить пустым. Тогда занятость кабинета не проверяется.'],
+    ['5. Занятые дни: дни, когда преподавателя не бывает. Например: Пятница или Пн, Ср. Достаточно указать в одной строке.'],
+    ['6. Лист «Настройки»: время звонков, учебные дни (да или нет) и смены групп.'],
+    ['7. Смена группы: 1 или 2. Если группа не указана, её занятия ставятся на любую пару.'],
+    ['8. У одной группы не бывает больше 4 занятий в день.'],
+    ['9. Сохраните файл в формате .xlsx и импортируйте на странице администратора.'],
+    [], ['Пример (этот лист на сайт не загружается):'], RU_HEAD
+  ].concat(RU_SAMPLE);
 
   // ---------- ZIP ----------
   const TABLE = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
@@ -58,7 +84,7 @@ var Xlsx = (function () {
   function unzip(buf) {
     const v = new DataView(buf), u = new Uint8Array(buf), dec = new TextDecoder(); let e = buf.byteLength - 22;
     while (e >= 0 && v.getUint32(e, true) !== 0x06054B50) e--;
-    if (e < 0) throw new Error('Бұл .xlsx файл емес. Excel-де «Басқаша сақтау → Excel Workbook (.xlsx)» таңдаңыз.');
+    if (e < 0) throw new Error(tr`Бұл .xlsx файл емес. Excel-де «Басқаша сақтау → Excel Workbook (.xlsx)» таңдаңыз.`);
     const map = {}; let p = v.getUint32(e + 16, true);
     for (let i = v.getUint16(e + 10, true); i > 0; i--) {
       const n = v.getUint16(p + 28, true);
@@ -94,11 +120,11 @@ var Xlsx = (function () {
     });
     return zip(files);
   }
-  const template = (rows, set) => book([
-    { name: 'Сабақтар', widths: [28, 34, 18, 20, 14, 22], rows: [HEAD].concat(rows || []), head: 0, freeze: true },
-    { name: 'Баптау', widths: [8, 12, 12, 11, 4, 14, 11, 4, 14, 14], rows: set || SET, head: 0, freeze: true },
-    { name: 'Нұсқаулық', widths: [28, 34, 18, 20, 14, 22], rows: HELP, head: HELP.indexOf(HEAD) }
-  ]);
+  const template = (rows, set, lang) => { const ru = (lang || (G && G.LANG)) === 'ru', head = ru ? RU_HEAD : HEAD, help = ru ? RU_HELP : HELP; return book([
+    { name: ru ? 'Занятия' : 'Сабақтар', widths: [28, 34, 18, 20, 14, 22], rows: [head].concat(rows || []), head: 0, freeze: true },
+    { name: ru ? 'Настройки' : 'Баптау', widths: [8, 12, 12, 11, 4, 14, 13, 4, 14, 14], rows: set || (ru ? RU_SET : SET), head: 0, freeze: true },
+    { name: ru ? 'Инструкция' : 'Нұсқаулық', widths: [28, 34, 18, 20, 14, 22], rows: help, head: help.indexOf(head) }
+  ]); };
 
   // ---------- оқу ----------
   const plain = s => s.replace(/&#x([\da-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&(lt|gt|quot|apos|amp);/g, (_, k) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[k])).replace(/_x000D_/g, '').replace(/\r\n?/g, '\n');
@@ -107,7 +133,7 @@ var Xlsx = (function () {
   // → парақтар тізімі, әр парақ: [{ n: жол нөмірі, cells: { A: мәтін } , dates: ['C'] }]
   async function sheets(buf) {
     const get = unzip(buf), book = await get('xl/workbook.xml');
-    if (!book) throw new Error('Файл Excel кітабы емес. .xlsx түрінде сақтап, қайта көріңіз.');
+    if (!book) throw new Error(tr`Файл Excel кітабы емес. .xlsx түрінде сақтап, қайта көріңіз.`);
     const rels = {}; ((await get('xl/_rels/workbook.xml.rels')) || '').replace(/<Relationship\s([^>]*)>/g, (_, a) => { const t = attr(a, 'Target'); rels[attr(a, 'Id')] = t[0] === '/' ? t.slice(1) : 'xl/' + t; });
     const shared = (((await get('xl/sharedStrings.xml')) || '').match(/<si>[\s\S]*?<\/si>|<si\/>/g) || []).map(texts);
     const xfs = /<cellXfs[\s\S]*?<\/cellXfs>/.exec((await get('xl/styles.xml')) || ''), fmt = xfs ? (xfs[0].match(/<xf\s[^>]*>/g) || []).map(x => +attr(x, 'numFmtId')) : [];
@@ -140,71 +166,74 @@ var Xlsx = (function () {
   const loose = g => low(g).replace(/[^\p{L}\d]/gu, '').replace(/[a-z]/g, c => { const i = LAT.indexOf(c); return i < 0 ? c : CYR[i]; });
   // бірінші кездескен жазылуы қалады
   const canon = keyOf => { const m = new Map(); return v => { v = v.replace(/\s+/g, ' ').trim(); const k = keyOf(v) || v; if (!m.has(k)) m.set(k, v); return m.get(k); }; };
-  const SHORT = { дс: 0, дб: 0, дүй: 0, сс: 1, сб: 5, сей: 1, ср: 2, сәр: 2, бс: 3, бей: 3, жм: 4, жұ: 4, жұм: 4, сн: 5, сен: 5, жс: 6, жк: 6, жек: 6 };
-  const dayIndex = s => { const k = low(s).replace(/\./g, ''), i = DAYS.findIndex(d => low(d) === k); return i >= 0 ? i : k in SHORT ? SHORT[k] : -1; };
+  const SHORT = { дс: 0, дб: 0, дүй: 0, сс: 1, сб: 5, сей: 1, ср: 2, сәр: 2, бс: 3, бей: 3, жм: 4, жұ: 4, жұм: 4, сн: 5, сен: 5, жс: 6, жк: 6, жек: 6, пн: 0, вт: 1, чт: 3, пт: 4, вс: 6 };
+  const dayIndex = s => { const k = low(s).replace(/\./g, ''), i = Math.max(...[DAYS, RU_DAYS].map(a => a.findIndex(d => low(d) === k))); return i >= 0 ? i : k in SHORT ? SHORT[k] : -1; };
   function clock(v) {
     if (/^\d*[.,]\d+$/.test(v) && +v.replace(',', '.') < 1) { const m = Math.round(+v.replace(',', '.') * 1440); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
     const m = /^(\d{1,2})[:.\-](\d{2})(?::\d{2})?$/.exec(v.trim());
     return m && +m[1] < 24 && +m[2] < 60 ? m[1].padStart(2, '0') + ':' + m[2] : '';
   }
+  // Орысша тақырып → қазақша кілт
+  const ALIAS = {}; RU_HEAD.forEach((x, i) => { ALIAS[low(x)] = low(HEAD[i]); }); RU_SET[0].forEach((x, i) => { if (x) ALIAS[low(x)] = low(SET[0][i]); });
+  const title = x => ALIAS[low(x)] || low(x);
   function table(all, need) {
     for (const s of all) {
-      const i = s.findIndex(r => { const v = Object.values(r.cells).map(low); return need.every(n => v.includes(low(n))); });
-      if (i >= 0) { const col = {}; Object.keys(s[i].cells).forEach(c => { const k = low(s[i].cells[c]); if (!(k in col)) col[k] = c; }); return { rows: s.slice(i + 1), at: (r, n) => (r.cells[col[low(n)]] || '').trim(), isDate: (r, n) => r.dates.includes(col[low(n)]) }; }
+      const i = s.findIndex(r => { const v = Object.values(r.cells).map(title); return need.every(n => v.includes(low(n))); });
+      if (i >= 0) { const col = {}; Object.keys(s[i].cells).forEach(c => { const k = title(s[i].cells[c]); if (!(k in col)) col[k] = c; }); return { rows: s.slice(i + 1), at: (r, n) => (r.cells[col[low(n)]] || '').trim(), isDate: (r, n) => r.dates.includes(col[low(n)]) }; }
     }
     return null;
   }
   // → { settings, shifts, off, loads: [{ teacher, subject, groups, n, room }], errors }
   async function read(buf) {
     const all = await sheets(buf), t = table(all, HEAD.slice(0, 4)), b = table(all, ['Жұп', 'Басталуы', 'Аяқталуы']);
-    if (!t) throw new Error('«Оқытушы», «Пән», «Топ», «Аптасына неше рет» бағандары табылмады. Сайттан жүктелген үлгіні толтырыңыз.');
+    if (!t) throw new Error(tr`«Оқытушы», «Пән», «Топ», «Аптасына неше рет» бағандары табылмады. Сайттан жүктелген үлгіні толтырыңыз.`);
     const errors = [], off = {}, shifts = {}, loads = [], bells = [], days = [];
     const G = canon(loose), T = canon(low), R = canon(low), P = canon(low);
     t.rows.forEach(r => {
-      const at = n => t.at(r, n), err = m => errors.push(`«Сабақтар», ${r.n}-жол: ${m}`);
+      const at = n => t.at(r, n), err = m => errors.push(tr`«Сабақтар», ${r.n}-жол: ${m}`);
       const [teacher, subject, group, n, room, busy] = HEAD.map(at);
       if (!teacher && !subject && !group && !n) return;
-      const miss = [[teacher, 'оқытушы'], [subject, 'пән'], [group, 'топ'], [n, 'аптасына неше рет екені']].filter(x => !x[0]).map(x => x[1]);
-      if (miss.length) return err(`${miss.join(', ')} жазылмаған`);
-      if (t.isDate(r, 'Топ')) return err('топ атауын Excel датаға айналдырған. Ұяшық пішімін «Мәтін» қылып, қайта жазыңыз');
+      const miss = [[teacher, tr`оқытушы`], [subject, tr`пән`], [group, tr`топ`], [n, tr`аптасына неше рет екені`]].filter(x => !x[0]).map(x => x[1]);
+      if (miss.length) return err(tr`${miss.join(', ')} жазылмаған`);
+      if (t.isDate(r, 'Топ')) return err(tr`топ атауын Excel датаға айналдырған. Ұяшық пішімін «Мәтін» қылып, қайта жазыңыз`);
       const k = n === '1/2' ? 0.5 : Number(n.replace(',', '.'));
-      if (!Number.isInteger(k * 2) || k < 0.5 || k > 20) return err(`аптасына «${n}» рет деп жазылған. Бүтін сан (1, 2) немесе екі аптада 1 рет үшін 0,5 жазыңыз`);
-      const bad = [], list = busy.split(/[,;/]+|\s+және\s+|\s+/).filter(Boolean).map(x => { const i = dayIndex(x); if (i < 0) bad.push(x); return i; });
-      if (bad.length) return err(`бос емес күні «${bad.join(', ')}» түсініксіз. Мысалы: Дүйсенбі немесе Дс`);
+      if (!Number.isInteger(k * 2) || k < 0.5 || k > 20) return err(tr`аптасына «${n}» рет деп жазылған. Бүтін сан (1, 2) немесе екі аптада 1 рет үшін 0,5 жазыңыз`);
+      const bad = [], list = busy.split(/[,;/]+|\s+(?:және|и)\s+|\s+/).filter(Boolean).map(x => { const i = dayIndex(x); if (i < 0) bad.push(x); return i; });
+      if (bad.length) return err(tr`бос емес күні «${bad.join(', ')}» түсініксіз. Мысалы: Дүйсенбі немесе Дс`);
       const who = Array.from(new Set(teacher.split(',').map(x => x.trim()).filter(Boolean).map(T))), name = who.join(', '), groups = Array.from(new Set(group.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(G)));
-      if (!groups.length) return err('топ жазылмаған');
+      if (!groups.length) return err(tr`топ жазылмаған`);
       if (list.length) who.forEach(w => { off[w] = Array.from(new Set((off[w] || []).concat(list))).sort(); });
       loads.push({ teacher: name, subject: P(subject), groups, n: k, room: room ? R(room) : '' });
     });
     if (b) {
       const known = new Set(loads.flatMap(l => l.groups));
       b.rows.forEach(r => {
-        const at = n => b.at(r, n), err = m => errors.push(`«Баптау», ${r.n}-жол: ${m}`);
+        const at = n => b.at(r, n), err = m => errors.push(tr`«Баптау», ${r.n}-жол: ${m}`);
         if (at('Жұп') || at('Басталуы') || at('Аяқталуы')) {
           const from = clock(at('Басталуы')), to = clock(at('Аяқталуы')), sh = at('Ауысымы').split(/[^\d]+/).filter(Boolean).map(Number);
-          if (!from || !to || from >= to) err('қоңырау уақыты қате. Мысалы: 08:30 және 10:00');
-          else if (bells.length && from < bells[bells.length - 1].to) err('бұл жұп алдыңғысы аяқталмай басталады');
-          else if (sh.some(x => x < 1 || x > 3)) err('жұптың ауысымы 1 немесе 2 болуы керек');
+          if (!from || !to || from >= to) err(tr`қоңырау уақыты қате. Мысалы: 08:30 және 10:00`);
+          else if (bells.length && from < bells[bells.length - 1].to) err(tr`бұл жұп алдыңғысы аяқталмай басталады`);
+          else if (sh.some(x => x < 1 || x > 3)) err(tr`жұптың ауысымы 1 немесе 2 болуы керек`);
           else bells.push({ from, to, shifts: sh });
         }
         if (at('Күн')) {
           const d = dayIndex(at('Күн')), v = low(at('Оқу күні'));
-          if (d < 0) err(`«${at('Күн')}» деген күн жоқ`);
+          if (d < 0) err(tr`«${at('Күн')}» деген күн жоқ`);
           else if (['иә', 'иа', 'ия', 'да', '1', '+'].includes(v)) { if (!days.includes(d)) days.push(d); }
-          else if (!['жоқ', 'нет', '0', '-', ''].includes(v)) err('оқу күніне «иә» немесе «жоқ» деп жазыңыз');
+          else if (!['жоқ', 'нет', '0', '-', ''].includes(v)) err(tr`оқу күніне «иә» немесе «жоқ» деп жазыңыз`);
         }
         if (at('Топ')) {
           const g = G(at('Топ')), v = at('Топ ауысымы');
-          if (!known.has(g)) err(`${g} тобы «Сабақтар» парағында жоқ`);
-          else if (v && !/^[123]$/.test(v)) err('топтың ауысымы 1 немесе 2 болуы керек');
-          else if (v && !bells.some(x => !x.shifts.length || x.shifts.includes(+v)) && !b.rows.some(q => b.at(q, 'Ауысымы').includes(v))) err(`${v}-ауысымға бірде-бір жұп берілмеген`);
+          if (!known.has(g)) err(tr`${g} тобы «Сабақтар» парағында жоқ`);
+          else if (v && !/^[123]$/.test(v)) err(tr`топтың ауысымы 1 немесе 2 болуы керек`);
+          else if (v && !bells.some(x => !x.shifts.length || x.shifts.includes(+v)) && !b.rows.some(q => b.at(q, 'Ауысымы').includes(v))) err(tr`${v}-ауысымға бірде-бір жұп берілмеген`);
           else if (v) shifts[g] = +v;
         }
       });
-      if (!bells.length) errors.push('«Баптау» парағында қоңырау уақыты жоқ');
-      if (!days.length) errors.push('«Баптау» парағында бірде-бір оқу күні белгіленбеген');
-    } else errors.push('«Баптау» парағы табылмады. Сайттан жүктелген үлгіні толтырыңыз');
-    if (!loads.length && !errors.length) errors.push('«Сабақтар» парағы бос');
+      if (!bells.length) errors.push(tr`«Баптау» парағында қоңырау уақыты жоқ`);
+      if (!days.length) errors.push(tr`«Баптау» парағында бірде-бір оқу күні белгіленбеген`);
+    } else errors.push(tr`«Баптау» парағы табылмады. Сайттан жүктелген үлгіні толтырыңыз`);
+    if (!loads.length && !errors.length) errors.push(tr`«Сабақтар» парағы бос`);
     return { settings: { days: days.sort(), bells }, shifts, off, loads, errors };
   }
   // Импорттан кесте күйін жасайды. Бұрын орналасқан дәл сондай сабақтар орнын сақтайды.
