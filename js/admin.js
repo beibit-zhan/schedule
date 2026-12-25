@@ -33,7 +33,7 @@
   }
   function status() {
     const el = document.getElementById('status'); if (!el) return;
-    el.className = failed ? 'bad' : ''; el.textContent = failed ? 'Сақталмады: ' + failed : dirty || saving ? 'Сақталуда…' : !st ? '' : base && base === pubRev ? `Жарияланды: ${UI.date(updated)}` : 'Сақталды. Жарияланбаған өзгеріс бар.';
+    el.className = failed ? 'bad' : ''; el.textContent = failed ? 'Сақталмады: ' + failed : dirty || saving ? 'Сақталуда…' : !st ? '' : !st.lessons.length ? 'Сақталды.' : base && base === pubRev ? `Жарияланды: ${UI.date(updated)}` : 'Сақталды. Жарияланбаған өзгеріс бар.';
   }
   window.addEventListener('beforeunload', e => { if (dirty || saving) e.preventDefault(); });
 
@@ -143,7 +143,7 @@
   function render() {
     if (!active) return;
     const has = st && st.lessons.length;
-    const acts = `<div class="acts"><button class="btn ghost" data-a="template">Excel үлгісін жүктеп алу</button><button class="btn ${has ? 'ghost' : ''}" data-a="import">Excel-ден импорттау</button>${has ? `<button class="btn ghost" data-a="gen" ${running ? 'disabled' : ''}>${running ? 'Кесте құрылуда…' : 'Генерациялау'}</button><button class="btn ghost" data-a="undo" ${undo.length ? '' : 'disabled'}>Кері қайтару</button><button class="btn mark" data-a="publish" ${running ? 'disabled' : ''}>Жариялау</button>` : ''}</div>`;
+    const acts = `<div class="acts"><button class="btn ghost" data-a="template">Excel үлгісін жүктеп алу</button><button class="btn ${has ? 'ghost' : ''}" data-a="import">Excel-ден импорттау</button>${has ? `<button class="btn ghost" data-a="gen" ${running ? 'disabled' : ''}>${running ? 'Кесте құрылуда…' : 'Генерациялау'}</button><button class="btn ghost" data-a="undo" ${undo.length ? '' : 'disabled'}>Кері қайтару</button><button class="btn ghost danger" data-a="wipe" ${running ? 'disabled' : ''}>Кестені өшіру</button><button class="btn mark" data-a="publish" ${running ? 'disabled' : ''}>Жариялау</button>` : `${undo.length ? '<button class="btn ghost" data-a="undo">Кері қайтару</button>' : ''}${pubRev && (dirty || base !== pubRev) ? '<button class="btn ghost danger" data-a="wipe">Жарияланған кестені өшіру</button>' : ''}`}</div>`;
     let body = '';
     if (!has) body = `<div class="empty"><h2>Сабақтар әлі жүктелмеген</h2><ol><li>Excel үлгісін жүктеп алып, оқытушы, пән, топ және аптасына неше рет екенін толтырыңыз.</li><li>Толтырылған файлды импорттаңыз.</li><li>«Генерациялау» батырмасы кестені өзі құрады.</li></ol>${API.demo ? '<button class="btn ghost" data-a="sample">Мысал деректермен көру</button>' : ''}</div>`;
     else {
@@ -177,15 +177,28 @@
       const c = Object.keys(Sched.conflicts(st)).length, l = st.lessons.filter(x => !Sched.placed(x)).length;
       const w = [c && `${c} сабақта қайшылық бар`, l && `${l} сабақ орналаспаған, ол көрінбейді`].filter(Boolean).join('. ');
       if (!await UI.confirm('Кестені жариялау керек пе?', (w ? w + '. ' : '') + 'Барлық қолданушы осы нұсқаны көреді.', 'Жариялау')) return;
+      await release(b, 'Кесте жарияланды.', 'Жариялануда…');
+    },
+    // Өшіру: тек әкімшідегі кесте немесе қолданушылар көретіні де
+    async wipe(b) {
+      const n = st.lessons.length, buttons = [{ t: 'Болдырмау', v: null, c: 'ghost' }];
+      if (n) buttons.push({ t: pubRev ? 'Тек осы беттен өшіру' : 'Өшіру', v: 'draft', c: pubRev ? 'ghost' : 'red' });
+      if (pubRev) buttons.push({ t: n ? 'Барлық жерден өшіру' : 'Өшіру', v: 'all', c: 'red' });
+      const a = await UI.dialog(`<h2>Кестені өшіру керек пе?</h2><p>${n ? `Осы беттегі ${n} сабақ өшеді.` : 'Қолданушылар көріп тұрған кесте өшеді.'} ${n && pubRev ? 'Барлық жерден өшірсеңіз, қолданушылар да кестені көрмейді.' : ''}</p><p>Бетті жаппай тұрып «Кері қайтару» арқылы қалпына келтіруге болады. Бет жабылса, қайтарылмайды.</p>`, buttons);
+      if (!a) return;
+      if (n) change(() => { st.lessons = []; st.reasons = {}; st.shifts = {}; st.off = {}; });
+      if (a.v === 'all') { await release(b, 'Кесте барлық жерден өшірілді.', 'Өшірілуде…'); render(); } else toast('Кесте осы беттен өшірілді.');
+    }
+  };
+  async function release(b, done, label) {
       await busy(b, async () => {
         clearTimeout(timer); while (saving) await saving.catch(() => { });
         dirty = false; const was = JSON.stringify(st);
-        try { saving = send('publish'); const r = await saving; pubRev = r.rev; updated = r.updated; failed = ''; View.stale(); toast('Кесте жарияланды.'); }
+        try { saving = send('publish'); const r = await saving; pubRev = r.rev; updated = r.updated; failed = ''; View.stale(); toast(done); }
         catch (e) { dirty = true; failed = e.message; if (e.session) login(); throw e; }
         finally { saving = null; if (JSON.stringify(st) !== was) dirty = true; status(); }
         if (dirty) flush().catch(() => { });
-      }, 'Жариялануда…');
-    }
-  };
+      }, label);
+  }
   window.Admin = { open() { active = true; document.title = 'Әкімші беті · Сабақ кестесі'; if (!API.token) return login(); st && (dirty || saving) ? render() : load(); }, leave() { active = false; } };
 })();

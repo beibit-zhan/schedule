@@ -42,7 +42,7 @@
   const link = (k, n) => `#${k}/${encodeURIComponent(n)}`;
   function draw(kind, name) {
     const st = data && data.schedule;
-    if (!st) { root().innerHTML = `<header class="board"><div class="in"><h1>Сабақ кестесі</h1></div></header><div class="wrap"><div class="empty"><h2>Кесте әлі жарияланбаған</h2><p>Әкімші жариялаған соң, осы бетте көрінеді.</p></div></div>`; return; }
+    if (!st || !st.lessons.length) { root().innerHTML = `<header class="board"><div class="in"><h1>Сабақ кестесі</h1></div></header><div class="wrap"><div class="empty"><h2>Кесте әлі жарияланбаған</h2><p>Әкімші жариялаған соң, осы бетте көрінеді.</p></div></div>`; return; }
     const upd = data.updated ? `<p class="upd">Жаңартылды: ${UI.date(data.updated)}</p>` : '';
     if (kind) {
       const ok = Sched.names(st, kind).includes(name);

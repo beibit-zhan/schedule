@@ -32,7 +32,7 @@ button.les{border:1px solid var(--line);background:#fff;cursor:grab}button.les:h
 .days{display:none}
 /* әкімші */
 .btn{background:var(--board);border:1px solid var(--board);color:#fff;border-radius:6px;padding:9px 18px;min-height:46px;font-weight:600}.btn:hover:not(:disabled){background:var(--board2)}.btn:disabled{opacity:.5;cursor:default}
-.btn.ghost{background:#fff;color:var(--ink);border-color:#9fb3ab}.btn.ghost:hover:not(:disabled){background:#e4eeea}.btn.mark{background:var(--now);border-color:var(--now);color:var(--ink)}.btn.mark:hover:not(:disabled){background:#f5c21e}.btn.danger{color:var(--no);margin-right:auto}
+.btn.ghost{background:#fff;color:var(--ink);border-color:#9fb3ab}.btn.ghost:hover:not(:disabled){background:#e4eeea}.btn.mark{background:var(--now);border-color:var(--now);color:var(--ink)}.btn.mark:hover:not(:disabled){background:#f5c21e}.btn.danger{color:var(--no)}.btns .danger{margin-right:auto}.btn.red{background:var(--no);border-color:var(--no)}.btn.red:hover:not(:disabled){background:#86200f}
 .lnk{background:none;border:0;padding:0;text-decoration:underline;text-align:left}
 .admin{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}.acts,.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.acts .mark{margin-left:auto}.bar select{width:auto;min-width:220px;max-width:100%;font-weight:600}
 .warn{background:var(--nobg);border-radius:6px;padding:12px 16px}.warn summary{cursor:pointer;font-weight:700;color:var(--no)}.warn ul{padding-left:20px;max-height:300px;overflow:auto}.warn li{margin:8px 0}
