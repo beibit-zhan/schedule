@@ -16,19 +16,24 @@ var Sched = (function () {
     return Math.abs(Math.round((monday(d) - ref) / 6048e5)) % 2 ? 2 : 1;
   }
   const weekStart = (d, back) => new Date(monday(d) - (back || 0) * 6048e5).toISOString().slice(0, 10);
-  const resources = l => ['t|' + l.teacher].concat(l.groups.map(g => 'g|' + g), l.room ? ['r|' + l.room] : []);
+  // Бір сабақта бірнеше оқытушы не кабинет болса (подгруппалар), үтірмен жазылады
+  const split = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean), teachers = l => split(l.teacher), rooms = l => split(l.room);
+  const solo = l => rooms(l).filter(r => !/^спорт/i.test(r)); // спортзалда бірнеше топ қатар оқи береді
+  const resources = l => teachers(l).map(t => 't|' + t).concat(l.groups.map(g => 'g|' + g), solo(l).map(r => 'r|' + r));
+  const share = (a, b) => { const x = resources(a); return resources(b).some(r => x.includes(r)); };
 
   function shiftOk(st, group, slot) {
     const s = st.shifts[group], b = st.settings.bells[slot];
     return !s || !b.shifts.length || b.shifts.includes(s);
   }
-  const isOff = (st, teacher, day) => (st.off[teacher] || []).includes(day);
+  const isOff = (st, teacher, day) => (st.off[teacher] || []).includes(day), someOff = (st, l, day) => teachers(l).some(t => isOff(st, t, day));
 
   // Сабақты (day, slot) орнына қойса, қандай қайшылық болады. skip — есепке алынбайтын сабақтар
   function issues(st, l, day, slot, skip) {
     const out = [], g = x => x.groups.join(', ');
     if (!st.settings.days.includes(day) || !st.settings.bells[slot]) return ['Бұл уақыт оқу күндеріне немесе қоңырау кестесіне кірмейді'];
-    if (isOff(st, l.teacher, day)) out.push(`${l.teacher}: ${DAYS[day].toLowerCase()} күні бос емес`);
+    const T = teachers(l), R = solo(l);
+    T.forEach(t => { if (isOff(st, t, day)) out.push(`${t}: ${DAYS[day].toLowerCase()} күні бос емес`); });
     l.groups.forEach(x => { if (!shiftOk(st, x, slot)) out.push(`${slot + 1}-жұп ${x} тобының ауысымына кірмейді`); });
     l.groups.forEach(x => [1, 2].some(w => { // алымы мен бөлімі бөлек саналады
       if (l.week && l.week !== w) return false;
@@ -37,9 +42,9 @@ var Sched = (function () {
     }));
     st.lessons.forEach(o => {
       if (o.id === l.id || o.day !== day || o.slot !== slot || !meet(o, l) || (skip && skip.includes(o.id))) return;
-      if (o.teacher === l.teacher) out.push(`${l.teacher} бұл уақытта ${g(o)} тобында (${o.subject})`);
+      teachers(o).filter(t => T.includes(t)).forEach(t => out.push(`${t} бұл уақытта ${g(o)} тобында (${o.subject})`));
       o.groups.filter(x => l.groups.includes(x)).forEach(x => out.push(`${x} тобында бұл уақытта ${o.subject} бар`));
-      if (l.room && o.room === l.room) out.push(`${l.room} кабинетінде бұл уақытта ${g(o)} тобы`);
+      rooms(o).filter(r => R.includes(r)).forEach(r => out.push(`${r} кабинетінде бұл уақытта ${g(o)} тобы`));
     });
     return out;
   }
@@ -66,7 +71,7 @@ var Sched = (function () {
     const occ = rname.map(() => new Int32Array(2 * P).fill(-1)), half = L.map(l => l.week > 0), cells = (e, p) => half[e] ? [p] : [p, p + P];
     const dom = L.map(l => {
       const d = [];
-      st.settings.days.forEach(day => { if (!isOff(st, l.teacher, day)) for (let s = 0; s < S; s++) if (l.groups.every(g => shiftOk(st, g, s))) d.push(day * S + s); });
+      st.settings.days.forEach(day => { if (!someOff(st, l, day)) for (let s = 0; s < S; s++) if (l.groups.every(g => shiftOk(st, g, s))) d.push(day * S + s); });
       return l.week > 0 ? d.concat(d.map(p => p + P)) : d;
     });
     const dayOf = p => Math.floor(p % P / S), domDays = dom.map(d => new Set(d.map(dayOf)).size);
@@ -183,8 +188,8 @@ var Sched = (function () {
     Object.values(m).forEach(w => { n += Math.max(gap(w[0]), gap(w[1])); });
     return n;
   }
-  const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? [l.teacher] : l.room ? [l.room] : []))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
-  const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : kind === 't' ? l.teacher === name : l.room === name);
+  const names = (st, kind) => Array.from(new Set(st.lessons.flatMap(l => kind === 'g' ? l.groups : kind === 't' ? teachers(l) : rooms(l)))).sort((a, b) => a.localeCompare(b, 'kk', { numeric: true }));
+  const of = (st, kind, name) => st.lessons.filter(l => kind === 'g' ? l.groups.includes(name) : (kind === 't' ? teachers(l) : rooms(l)).includes(name));
 
   // ---------- ауыстыру: бір күннің кестесі ----------
   const parseDate = s => { const p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''), d = p && new Date(+p[1], p[2] - 1, +p[3]); return d && d.getMonth() === p[2] - 1 && d.getDate() === +p[3] ? d : null; };
@@ -201,7 +206,7 @@ var Sched = (function () {
     return items;
   }
   const changesOf = items => items.filter(x => x.from ? !x.to || !same(x.from, x.to) : x.to).map(x => ({ from: x.from, to: x.to, item: x }));
-  return { parseDate, dayOf, daySheet, changesOf, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  return { split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

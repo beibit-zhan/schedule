@@ -88,7 +88,7 @@
     }
     running = true; render();
     try {
-      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=4'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
+      const r = await new Promise((ok, no) => { const w = new Worker('js/sched.js?v=5'); w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = () => { w.terminate(); no(new Error('Генерация тоқтап қалды. Бетті жаңартып көріңіз.')); }; w.postMessage({ state: st, opt: { keep, ms: 5000, seed: Math.floor(Math.random() * 1e9) } }); });
       running = false; change(() => { st.lessons = r.lessons; st.reasons = r.reasons; });
       const bad = Object.keys(r.reasons).length; toast(bad ? `${bad} сабаққа орын табылмады. Себебі тізімде көрсетілген.` : 'Кесте дайын, барлық сабақ орналасты.', !!bad);
     } catch (e) { toast(e.message, true); }
@@ -106,7 +106,7 @@
     if (bad.length && l.week) { const w = 3 - l.week; if (!Sched.issues(st, Object.assign({}, l, { week: w }), day, slot).length) { change(() => { l.day = day; l.slot = slot; l.week = w; delete st.reasons[id]; }); return toast(`${Sched.WEEKS[w]} аптасына қойылды.`); } }
     if (!bad.length) return change(() => { l.day = day; l.slot = slot; delete st.reasons[id]; });
     // бір ғана сабақ кедергі болса, орын ауыстыруды ұсынады
-    const block = st.lessons.filter(o => o.id !== id && o.day === day && o.slot === slot && Sched.meet(o, l) && (o.teacher === l.teacher || o.groups.some(g => l.groups.includes(g)) || (l.room && o.room === l.room)));
+    const block = st.lessons.filter(o => o.id !== id && o.day === day && o.slot === slot && Sched.meet(o, l) && Sched.share(o, l));
     const o = block.length === 1 && Sched.placed(l) ? block[0] : null, swap = o && !Sched.issues(st, l, day, slot, [o.id]).length && !Sched.issues(st, o, l.day, l.slot, [id]).length;
     const a = await UI.dialog(`<h2>${DAYS[day]}, ${slot + 1}-жұп: қайшылық бар</h2>${list(bad)}${swap ? `<p>«${esc(l.subject)}» мен «${esc(o.subject)}» орын ауыстырса, қайшылық болмайды.</p>` : ''}`, [{ t: 'Болдырмау', v: null, c: 'ghost' }, { t: 'Бәрібір қою', v: 'force', c: 'ghost' }].concat(swap ? [{ t: 'Орын ауыстыру', v: 'swap' }] : []));
     if (!a) return;
@@ -116,8 +116,8 @@
     const old = id ? byId(id) : { id: 'm' + uid().slice(0, 8), teacher: kind === 't' ? name : '', subject: '', groups: kind === 'g' ? [name] : [], room: kind === 'r' ? name : '', day: -1, slot: -1 };
     const dl = (k, a) => `<datalist id="dl-${k}">${a.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`, inp = (n, t, v, k, req) => `<label>${t}<input name="${n}" value="${esc(v)}" ${k ? `list="dl-${k}"` : ''} ${req ? 'required' : ''} autocomplete="off"></label>`;
     const { days, bells } = st.settings;
-    const make = f => ({ id: old.id, subject: f.subject.trim(), teacher: known('t', f.teacher), groups: Array.from(new Set(f.groups.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(g => known('g', g)))), room: known('r', f.room), day: f.day === '-1' ? -1 : +f.day, slot: f.day === '-1' ? -1 : +f.slot, week: +f.week });
-    const a = await UI.dialog(`<h2>${id ? 'Сабақты өзгерту' : 'Сабақ қосу'}</h2><div class="form">${inp('subject', 'Пән', old.subject, 's', 1)}${inp('teacher', 'Оқытушы', old.teacher, 't', 1)}${inp('groups', 'Топ (бірнешеу болса, үтірмен)', old.groups.join(', '), '', 1)}${inp('room', 'Кабинет', old.room, 'r')}
+    const make = f => ({ id: old.id, subject: f.subject.trim(), teacher: Sched.split(f.teacher).map(x => known('t', x)).join(', '), groups: Array.from(new Set(f.groups.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(g => known('g', g)))), room: Sched.split(f.room).map(x => known('r', x)).join(', '), day: f.day === '-1' ? -1 : +f.day, slot: f.day === '-1' ? -1 : +f.slot, week: +f.week });
+    const a = await UI.dialog(`<h2>${id ? 'Сабақты өзгерту' : 'Сабақ қосу'}</h2><div class="form">${inp('subject', 'Пән', old.subject, 's', 1)}${inp('teacher', 'Оқытушы (бірнешеу болса, үтірмен)', old.teacher, 't', 1)}${inp('groups', 'Топ (бірнешеу болса, үтірмен)', old.groups.join(', '), '', 1)}${inp('room', 'Кабинет', old.room, 'r')}
       <label>Күн<select name="day"><option value="-1">Орналаспаған</option>${days.map(d => `<option value="${d}" ${d === old.day ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select></label>
       <label>Жұп<select name="slot">${bells.map((b, i) => `<option value="${i}" ${i === old.slot ? 'selected' : ''}>${i + 1}-жұп, ${b.from}–${b.to}</option>`).join('')}</select></label>
       <label>Апта<select name="week">${Sched.WEEKS.map((w, i) => `<option value="${i}" ${i === (old.week || 0) ? 'selected' : ''}>${w}</option>`).join('')}</select></label></div>

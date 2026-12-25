@@ -86,6 +86,14 @@ test('Ауыстыру: күн кестесі, негізгіге тимейді
   const y = S.daySheet(st, '2026-12-28', JSON.parse(JSON.stringify(ch))); A.equal(y.length, 4); A.equal(y[0].to.teacher, 'Ким'); A.equal(y[1].to, null); A.equal(S.changesOf(y).length, 3);
   A.equal(JSON.stringify(st).replace(/new(\d)/g, (_, n) => +n + 1), was);
 });
+test('Бірнеше оқытушы мен кабинет, ортақ спортзал', () => {
+  const L = (id, teacher, g, room, slot) => ({ id, subject: 'П' + id, teacher, groups: [g], room, day: 0, slot, week: 0 });
+  const st = { settings: { days: [0, 1], bells: [{ shifts: [] }, { shifts: [] }, { shifts: [] }] }, shifts: {}, off: { 'Б': [1] }, lessons: [L('1', 'А, Б', 'X', 'Спортзал, 36', 0), L('2', 'Б, В', 'Y', '37', 0), L('3', 'Г', 'Z', 'Спортзал', 0), L('4', 'Д', 'W', '36', 0)] };
+  A.deepEqual(S.names(st, 't'), ['А', 'Б', 'В', 'Г', 'Д']); A.deepEqual(S.names(st, 'r'), ['36', '37', 'Спортзал']); A.equal(S.of(st, 't', 'Б').length, 2);
+  const c = S.conflicts(st); A.deepEqual(Object.keys(c).sort(), ['1', '2', '4']); A.ok(/^Б бұл уақытта/.test(c['2'][0])); A.ok(/^36 кабинетінде/.test(c['4'][0]));
+  A.ok(S.issues(st, st.lessons[0], 1, 0).some(x => /^Б: сейсенбі/.test(x)));
+  const r = S.generate(st, { ms: 300 }); A.deepEqual(S.conflicts(Object.assign({}, st, { lessons: r.lessons })), {}); A.ok(r.lessons.every(l => l.day === 0 || !/Б/.test(l.teacher)));
+});
 test('Апта кезегі', () => {
   const d = (y, m, x) => new Date(y, m - 1, x); A.equal(S.weekOf({}, d(2026, 9, 1)), 1); A.equal(S.weekOf({}, d(2026, 9, 7)), 2);
   const now = d(2026, 12, 27), a = { weekA: S.weekStart(now) }, b = { weekA: S.weekStart(now, 1) }; A.equal(a.weekA, '2026-12-21');

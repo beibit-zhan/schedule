@@ -22,6 +22,7 @@ var Xlsx = (function () {
     ['1. «Сабақтар» парағын толтырыңыз. Бір жол — бір оқытушының бір топтағы бір пәні.'],
     ['2. Аптасына неше рет: 1, 2 немесе одан көп. 2 болса, сабақ әртүрлі екі күнге қойылады.'],
     ['    Екі аптада 1 рет болса (алымы/бөлімі, числитель/знаменатель): 0,5. Аптасына 1 рет, оған қоса екі аптада 1 рет болса: 1,5.'],
+    ['    Бір сабақты бірнеше оқытушы берсе (подгруппалар), үтірмен жазыңыз. Мысалы: Ахметов А., Серікова Г.'],
     ['3. Топ: бірнеше топ бірге оқыса, үтірмен жазыңыз. Мысалы: А-9-26, Ә-9-26.'],
     ['4. Кабинет: бос қалдыруға болады. Онда кабинеттің бос-бос еместігі тексерілмейді.'],
     ['5. Бос емес күндері: оқытушы келмейтін күндер. Мысалы: Жұма немесе Дс, Ср. Бір жолға жазса жеткілікті.'],
@@ -170,9 +171,9 @@ var Xlsx = (function () {
       if (!Number.isInteger(k * 2) || k < 0.5 || k > 20) return err(`аптасына «${n}» рет деп жазылған. Бүтін сан (1, 2) немесе екі аптада 1 рет үшін 0,5 жазыңыз`);
       const bad = [], list = busy.split(/[,;/]+|\s+және\s+|\s+/).filter(Boolean).map(x => { const i = dayIndex(x); if (i < 0) bad.push(x); return i; });
       if (bad.length) return err(`бос емес күні «${bad.join(', ')}» түсініксіз. Мысалы: Дүйсенбі немесе Дс`);
-      const name = T(teacher), groups = Array.from(new Set(group.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(G)));
+      const who = Array.from(new Set(teacher.split(',').map(x => x.trim()).filter(Boolean).map(T))), name = who.join(', '), groups = Array.from(new Set(group.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(G)));
       if (!groups.length) return err('топ жазылмаған');
-      if (list.length) off[name] = Array.from(new Set((off[name] || []).concat(list))).sort();
+      if (list.length) who.forEach(w => { off[w] = Array.from(new Set((off[w] || []).concat(list))).sort(); });
       loads.push({ teacher: name, subject: P(subject), groups, n: k, room: room ? R(room) : '' });
     });
     if (b) {
@@ -223,8 +224,8 @@ var Xlsx = (function () {
   // Қоңырау уақыты мен оқу күндері бұрынғысынша. → { state, added, updated: топ атаулары }
   function merge(imp, old) {
     const seed = list => { const c = canon(loose); list.forEach(x => x && c(x)); return c; }, L = old.lessons;
-    const G = seed(L.flatMap(l => l.groups)), T = seed(L.map(l => l.teacher)), P = seed(L.map(l => l.subject)), R = seed(L.map(l => l.room)), before = new Set(L.flatMap(l => l.groups));
-    const loads = imp.loads.map(l => Object.assign({}, l, { teacher: T(l.teacher), subject: P(l.subject), groups: Array.from(new Set(l.groups.map(G))), room: l.room ? R(l.room) : '' }));
+    const G = seed(L.flatMap(l => l.groups)), T = seed(L.flatMap(l => l.teacher.split(',').map(x => x.trim()))), P = seed(L.map(l => l.subject)), R = seed(L.map(l => l.room)), before = new Set(L.flatMap(l => l.groups));
+    const loads = imp.loads.map(l => Object.assign({}, l, { teacher: l.teacher.split(',').map(x => T(x.trim())).join(', '), subject: P(l.subject), groups: Array.from(new Set(l.groups.map(G))), room: l.room ? R(l.room) : '' }));
     const keys = (o, f) => { const r = {}; Object.keys(o).forEach(k => { r[f(k)] = o[k]; }); return r; };
     const fresh = toState({ settings: old.settings, shifts: {}, off: {}, loads }, old).state.lessons;
     // Топ файлда жеке жолмен берілсе, толық жаңарады. Тек ортақ сабақта (А, Ә) аталған топтың өз сабақтары сақталады.
