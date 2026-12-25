@@ -216,22 +216,31 @@ var Sched = (function () {
     return items;
   }
   const changesOf = items => items.filter(x => x.from ? !x.to || !same(x.from, x.to) : x.to).map(x => ({ from: x.from, to: x.to, item: x }));
-  // Келмейтін оқытушының сол күнгі сабақтары және әрқайсысына бос оқытушылар.
-  // Алдымен осы пәнді беретіндер, сосын осы топқа беретіндер; олардың ішінде сол күні сабағы барлар алда
+  // l сабағының орнына не қоюға болады: сол топтың басқа сабағы пәнімен, оқытушысымен бірге.
+  // all — топқа сабақ бермейтін бос оқытушылар да (өз пәнімен); no — ұсынылмайтын оқытушылар
+  function offers(st, items, l, slot, all, no) {
+    const key = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim(), live = items.map(x => x.to).filter(x => x && x !== l), now = live.filter(o => o.slot === slot), here = new Set(live.flatMap(teachers));
+    const busy = new Set(now.flatMap(teachers).concat(teachers(l), no || [])), taken = new Set(now.flatMap(rooms).filter(r => !/^спорт/i.test(r))), off = st.off || {}, seen = new Set(), res = [], can = t => !busy.has(t) && !(off[t] || []).includes(l.day);
+    const add = (o, group) => {
+      const k = key(o.subject) + '|' + teachers(o).slice().sort().join(), who = teachers(o); if (seen.has(k) || !who.length || !who.every(can)) return; seen.add(k);
+      const twice = live.some(x => key(x.subject) === key(o.subject) && x.groups.some(g => l.groups.includes(g))); // бұл күні топта бұл пән бар
+      res.push({ teacher: o.teacher, subject: o.subject, room: group && o.room && !rooms(o).some(r => taken.has(r)) ? o.room : l.room, group, rank: (group ? 0 : 8) + (l.groups.every(g => o.groups.includes(g)) ? 0 : 4) + (twice ? 2 : 0) + (who.every(t => here.has(t)) ? 0 : 1) });
+    };
+    st.lessons.filter(o => o.groups.some(g => l.groups.includes(g))).forEach(o => add(o, true));
+    if (all) { const known = new Set(res.flatMap(teachers)); st.lessons.filter(o => teachers(o).length === 1 && !known.has(o.teacher)).forEach(o => add(o, false)); }
+    return res.sort((a, b) => a.rank - b.rank || a.teacher.localeCompare(b.teacher, 'kk'));
+  }
+  // Келмейтін оқытушының сол күнгі сабақтары және әрқайсысының орнына қойылатын сабақтар
   function cover(st, items, who) {
-    const live = items.map(x => x.to).filter(Boolean), here = new Set(live.flatMap(teachers)), key = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim(), used = new Set();
-    const gone = new Set(items.filter(x => x.from).flatMap(x => teachers(x.from)).filter(t => !here.has(t))); // бүгін келмейтін болып шыққандар
+    const here = new Set(items.map(x => x.to).filter(Boolean).flatMap(teachers)), used = [], gone = items.filter(x => x.from).flatMap(x => teachers(x.from)).filter(t => !here.has(t)); // бүгін келмейтіндер
     return items.filter(x => x.to && teachers(x.to).includes(who)).sort((a, b) => a.to.slot - b.to.slot).map(item => {
-      const l = item.to, two = teachers(l).length > 1, busy = new Set(live.filter(o => o.slot === l.slot).flatMap(teachers));
-      const free = names(st, 't').filter(t => t !== who && !busy.has(t) && !gone.has(t) && !((st.off || {})[t] || []).includes(l.day)).map(t => {
-        const mine = st.lessons.filter(o => teachers(o).includes(t)), group = mine.find(o => o.groups.some(g => l.groups.includes(g))), same = mine.some(o => key(o.subject) === key(l.subject));
-        return { name: t, why: same ? 'subject' : group ? 'group' : '', subject: two || same || !group ? l.subject : group.subject, rank: (same ? 0 : group ? 2 : 4) + (here.has(t) ? 0 : 1) };
-      }).sort((a, b) => a.rank - b.rank);
-      const best = two ? null : free.find(f => f.why && !used.has(l.slot + f.name)); if (best) used.add(l.slot + best.name);
-      return { item, two, free, pick: two ? 'solo' : best ? best.name : 'off' };
+      const l = item.to, two = teachers(l).length > 1, list = offers(st, items, l, l.slot, false, gone);
+      const clash = f => used.some(u => (u.slot === l.slot && teachers(u.f).some(t => teachers(f).includes(t))) || (u.f.subject === f.subject && u.groups.some(g => l.groups.includes(g))));
+      const best = two ? -1 : list.findIndex(f => !clash(f)); if (best >= 0) used.push({ slot: l.slot, groups: l.groups, f: list[best] });
+      return { item, two, list, pick: two ? 'solo' : best >= 0 ? String(best) : 'off' };
     });
   }
-  return { cover, rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
+  return { cover, offers, rename, split, teachers, rooms, share, parseDate, dayOf, daySheet, changesOf, SHORT, DAYS, WEEKS, MAX_DAY, placed, meet, weekOf, weekStart, issues, conflicts, generate, windows, names, of };
 })();
 if (typeof module !== 'undefined') module.exports = Sched;
 if (typeof importScripts === 'function') onmessage = e => postMessage(Sched.generate(e.data.state, e.data.opt));

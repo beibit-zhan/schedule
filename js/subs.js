@@ -68,7 +68,7 @@
     const st = D.schedule, d = Sched.parseDate(date), list = Sched.changesOf(items), saved = D.days[date], conf = Sched.conflicts(world()), other = Object.keys(D.days).filter(x => x !== date).sort().reverse().slice(0, 12), y = scrollY;
     const away = Array.from(items.flatMap(x => x.to ? Sched.teachers(x.to) : []).reduce((m, t) => m.set(t, (m.get(t) || 0) + 1), new Map())).sort((a, b) => a[0].localeCompare(b[0], 'kk'));
     page(`<div class="bar"><label class="date">${tr`Күні`}<input type="date" id="date" value="${date}" required></label><p><b>${human(date)}</b>${st.lessons.some(l => l.week) ? `, ${tr`${Sched.WEEKS[Sched.weekOf(st.settings, d)].toLowerCase()} аптасы`}` : ''}</p>${other.length ? `<label class="date">${tr`Бұрын жасалғандары`}<select id="other"><option value="">${tr`Таңдаңыз`}</option>${other.map(x => `<option value="${x}">${human(x)}${D.days[x].show ? '' : ' ' + tr`(жарияланбаған)`}</option>`).join('')}</select></label>` : ''}</div>
-      <div class="quick"><label>${tr`Кім келмейді?`}<select id="away"><option value="">${tr`Оқытушыны таңдаңыз`}</option>${away.map(([t, n]) => `<option value="${esc(t)}">${esc(t)} (${n})</option>`).join('')}</select></label><p class="tip">${tr`Оның осы күнгі барлық сабағы бірден шығады, орнына бос оқытушы ұсынылады.`}</p></div>
+      <div class="quick"><label>${tr`Кім келмейді?`}<select id="away"><option value="">${tr`Оқытушыны таңдаңыз`}</option>${away.map(([t, n]) => `<option value="${esc(t)}">${esc(t)} (${n})</option>`).join('')}</select></label><p class="tip">${tr`Оның осы күнгі барлық сабағы бірден шығады, орнына сол топтың басқа сабағы ұсынылады: пәні мен оқытушысы бірге.`}</p></div>
       <p class="tip">${tr`Бұл — осы күнге арналған бөлек кесте, негізгі кесте өзгермейді. Сабақты басып ауыстырыңыз, бос ұяшыққа «+» арқылы сабақ қосыңыз.`}</p>
       <div class="acts"><button class="btn mark" data-a="show" ${dirty || (list.length && !(saved && saved.show)) ? '' : 'disabled'}>${saved && saved.show ? tr`Өзгерісті жариялау` : tr`Жариялау`}</button>${saved && saved.show ? '<button class="btn ghost" data-a="save">' + tr`Қолданушылардан жасыру` + '</button>' : `<button class="btn ghost" data-a="save" ${dirty ? '' : 'disabled'}>${tr`Жарияламай сақтау`}</button>`}<button class="btn ghost" data-a="list" ${list.length ? '' : 'disabled'}>${tr`Ауыстыруларды басып шығару`}</button><button class="btn ghost" data-a="day">${tr`Толық кестені басып шығару`}</button><button class="btn ghost danger" data-a="reset" ${list.length ? '' : 'disabled'}>${tr`Бәрін қайтару`}</button></div>
       <section><h2>${tr`Ауыстырулар: ${list.length}`}</h2>${list.length ? changes(list, 'chlist') : '<p class="tip">' + tr`Әзірге өзгеріс жоқ.` + '</p>'}</section>
@@ -103,21 +103,22 @@
     list: () => printList(date, Sched.changesOf(items)), day: () => printDay(D.schedule, date, items),
     async reset() { if (await UI.confirm(tr`Барлық ауыстыруды қайтару керек пе?`, tr`${human(date)} күні негізгі кестедегідей болады. Сақтаған соң ғана күшіне енеді.`, tr`Қайтару`)) { items = Sched.daySheet(D.schedule, date, []); touch(); } }
   };
+  const base = () => Object.assign({}, D.schedule, { off: Object.assign({}, D.schedule.off, D.off) }), named = f => `${f.teacher}: ${f.subject}`;
   // Келмейтін оқытушы: барлық сабағы бір терезеде
   async function absent(who) {
-    const rows = Sched.cover(Object.assign({}, D.schedule, { off: Object.assign({}, D.schedule.off, D.off) }), items, who), why = { subject: tr`осы пәнді береді`, group: tr`осы топқа береді` };
-    const row = (r, i) => { const l = r.item.to, o = (v, t) => `<option value="${esc(v)}" ${v === r.pick ? 'selected' : ''}>${esc(t)}</option>`; return `<div class="cov"><p><b>${tr`${l.slot + 1}-жұп`}, ${esc(l.groups.join(', '))}</b><br>${esc(l.subject)}</p><label>${tr`Орнына`}<select name="r${i}">${r.two ? o('solo', tr`${Sched.teachers(l).filter(t => t !== who).join(', ')} өзі өткізеді`) : ''}${o('off', tr`Сабақ болмайды`)}${o('', tr`Өзгеріссіз қалдыру`)}${r.free.map(f => o(f.name, f.name + (f.why ? ` (${why[f.why]})` : ''))).join('')}</select></label><small></small></div>`; };
-    const a = await UI.dialog(`<h2>${tr`${esc(who)} келмейді`}</h2><p>${tr`${human(date)}. Ұсынылған оқытушыларды тексеріп, керегін өзгертіңіз.`}</p>${rows.map(row).join('')}<button type="button" class="btn ghost" id="alloff">${tr`Барлық сабағы болмайды`}</button>`,
+    const rows = Sched.cover(base(), items, who);
+    const row = (r, i) => { const l = r.item.to, o = (v, t) => `<option value="${esc(v)}" ${v === r.pick ? 'selected' : ''}>${esc(t)}</option>`; return `<div class="cov"><p><b>${tr`${l.slot + 1}-жұп`}, ${esc(l.groups.join(', '))}</b><br>${esc(l.subject)}</p><label>${tr`Орнына қойылатын сабақ`}<select name="r${i}">${r.two ? o('solo', tr`${Sched.teachers(l).filter(t => t !== who).join(', ')} өзі өткізеді`) : ''}${o('off', tr`Сабақ болмайды`)}${o('', tr`Өзгеріссіз қалдыру`)}${r.list.map((f, k) => o(String(k), named(f))).join('')}</select></label><small></small></div>`; };
+    const a = await UI.dialog(`<h2>${tr`${esc(who)} келмейді`}</h2><p>${tr`${human(date)}. Ұсынылған сабақтарды тексеріп, керегін өзгертіңіз.`}</p>${rows.map(row).join('')}<button type="button" class="btn ghost" id="alloff">${tr`Барлық сабағы болмайды`}</button>`,
       [{ t: tr`Болдырмау`, v: null, c: 'ghost' }, { t: tr`Параққа енгізу`, v: 'ok' }], d => {
-        const f = d.querySelector('form'), hint = () => d.querySelectorAll('.cov').forEach((x, i) => { const r = rows[i], c = r.free.find(z => z.name === f['r' + i].value), twice = c && rows.some((z, k) => k !== i && z.item.to.slot === r.item.to.slot && f['r' + k].value === c.name); x.querySelector('small').textContent = twice ? tr`Бұл оқытушы осы жұпта екі рет таңдалды.` : c && c.subject !== r.item.to.subject ? tr`Пәні ауысады: ${c.subject}` : ''; });
+        const f = d.querySelector('form'), at = i => rows[i].list[f['r' + i].value], hint = () => d.querySelectorAll('.cov').forEach((x, i) => { const c = at(i), twice = c && rows.some((z, k) => k !== i && z.item.to.slot === rows[i].item.to.slot && at(k) && Sched.teachers(at(k)).some(t => Sched.teachers(c).includes(t))); x.querySelector('small').textContent = twice ? tr`Бұл оқытушы осы жұпта екі рет таңдалды.` : c ? `${c.subject}, ${about(c)}` : ''; });
         f.addEventListener('change', hint); d.querySelector('#alloff').onclick = () => { rows.forEach((_, i) => { f['r' + i].value = 'off'; }); hint(); }; hint();
       });
     if (!a) return;
     rows.forEach((r, i) => {
-      const v = a.f['r' + i], x = r.item, l = x.to, c = r.free.find(z => z.name === v);
+      const v = a.f['r' + i], x = r.item, l = x.to, c = r.list[v];
       if (v === 'off') { if (x.from) x.to = null; else items = items.filter(z => z !== x); }
       else if (v === 'solo') x.to = Object.assign({}, l, { teacher: Sched.teachers(l).filter(t => t !== who).join(', ') });
-      else if (c) x.to = Object.assign({}, l, { teacher: Sched.teachers(l).map(t => t === who ? c.name : t).join(', '), subject: c.subject });
+      else if (c) x.to = Object.assign({}, l, { teacher: c.teacher, subject: c.subject, room: c.room });
     });
     touch(); toast(tr`Параққа енгізілді. Тексеріп, «Жариялау» басыңыз.`);
   }
@@ -125,19 +126,20 @@
     const st = D.schedule, day = Sched.dayOf(Sched.parseDate(date)), l = item ? item.to || item.from : { subject: '', teacher: '', groups: [group], room: '', slot }, id = item ? item.id : 'x' + Date.now().toString(36);
     const teachers = Sched.names(st, 't'), known = (k, v) => { v = v.replace(/\s+/g, ' ').trim(); return Sched.names(st, k).find(x => Xlsx.loose(x) === Xlsx.loose(v)) || v; };
     const make = f => ({ id, subject: f.subject.trim(), teacher: Sched.split(f.teacher).map(x => known('t', x)).join(', '), groups: Array.from(new Set(f.groups.split(/[,;]+/).map(x => x.trim()).filter(Boolean).map(g => known('g', g)))), room: Sched.split(f.room).map(x => known('r', x)).join(', '), day, slot: +f.slot, week: 0 });
-    // осы жұпта бос оқытушылар; осы топқа сабақ беретіндері алда
-    const free = s => { const w = world(), taken = new Set(w.lessons.filter(o => o.slot === s && o.id !== id).flatMap(Sched.teachers)), own = t => st.lessons.some(o => Sched.teachers(o).includes(t) && o.groups.some(g => l.groups.includes(g))); const a = teachers.filter(t => !taken.has(t) && !Sched.teachers(l).includes(t) && !(w.off[t] || []).includes(day)); return a.filter(own).map(t => [t, true]).concat(a.filter(t => !own(t)).map(t => [t, false])); };
     const inp = (n, t, v, dl, req) => `<label>${t}<input name="${n}" value="${esc(v)}" ${dl ? `list="sl-${n}"` : ''} ${req ? 'required' : ''} autocomplete="off"></label>`, dl = (n, a) => `<datalist id="sl-${n}">${a.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
-    const changed = item && Sched.changesOf([item]).length, orig = item && item.from, two = Sched.teachers(l).length > 1;
+    const changed = item && Sched.changesOf([item]).length, orig = item && item.from;
     const a = await UI.dialog(`<h2>${item ? tr`Сабақты ауыстыру` : tr`Сабақ қосу`}</h2>${orig ? `<p>${tr`Негізгі кестеде: ${esc(orig.subject)}, ${esc(about(orig))}, ${orig.slot + 1}-жұп`}</p>` : ''}<div class="form">
-      ${two ? `<label>${tr`Кімнің орнына`}<select name="out">${Sched.teachers(l).map(t => `<option>${esc(t)}</option>`).join('')}</select></label>` : ''}<label>${tr`Бос оқытушылар`}<select name="free"></select></label>${inp('teacher', tr`Оқытушы`, l.teacher, 1, 1)}${inp('subject', tr`Пән`, l.subject, 1, 1)}${inp('room', tr`Кабинет`, l.room, 1)}
+      <label>${item ? tr`Орнына қойылатын сабақ` : tr`Қойылатын сабақ`}<select name="free"></select></label>${inp('teacher', tr`Оқытушы`, l.teacher, 1, 1)}${inp('subject', tr`Пән`, l.subject, 1, 1)}${inp('room', tr`Кабинет`, l.room, 1)}
       <label>${tr`Жұп`}<select name="slot">${st.settings.bells.map((b, i) => `<option value="${i}" ${i === l.slot ? 'selected' : ''}>${tr`${i + 1}-жұп`}, ${b.from}–${b.to}</option>`).join('')}</select></label>${inp('groups', tr`Топ`, l.groups.join(', '), 0, 1)}</div>
       <div class="live" aria-live="polite"></div>${dl('teacher', teachers)}${dl('subject', Array.from(new Set(st.lessons.map(x => x.subject))).sort())}${dl('room', Sched.names(st, 'r'))}`,
       [].concat(changed && orig ? [{ t: tr`Негізгіге қайтару`, v: 'back', c: 'ghost', skip: 1 }] : [], item && item.to ? [{ t: orig ? tr`Сабақ болмайды` : tr`Өшіру`, v: 'off', c: 'ghost danger', skip: 1 }] : [], { t: tr`Болдырмау`, v: null, c: 'ghost' }, { t: item ? tr`Өзгерту` : tr`Қосу`, v: 'ok' }), d => {
-        const f = d.querySelector('form'), list = () => { f.free.innerHTML = '<option value="">' + tr`Таңдаңыз` + '</option>' + free(+f.slot.value).map(([t, own]) => `<option value="${esc(t)}">${esc(t)}${own ? ' ' + tr`(осы топқа береді)` : ''}</option>`).join(''); };
+        let give = []; const f = d.querySelector('form'), list = () => {
+          give = Sched.offers(base(), items, l, +f.slot.value, true); const part = g => give.map((x, k) => x.group === g ? `<option value="${k}">${esc(named(x))}</option>` : '').join('');
+          f.free.innerHTML = '<option value="">' + tr`Таңдаңыз` + `</option><optgroup label="${tr`Осы топтың сабақтары`}">${part(true)}</optgroup><optgroup label="${tr`Басқа бос оқытушылар`}">${part(false)}</optgroup>`;
+        };
         const check = () => { const n = make(Object.fromEntries(new FormData(f))), bad = Sched.issues(world(), n, day, n.slot); f.querySelector('.live').innerHTML = bad.length ? `<b>${tr`Қайшылық бар`}</b><ul class="errs">${Array.from(new Set(bad)).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="fine">' + tr`Қайшылық жоқ.` + '</p>'; };
-        f.free.onchange = () => { if (!f.free.value) return; if (two) { f.teacher.value = Sched.teachers(l).map(t => t === f.out.value ? f.free.value : t).join(', '); return; } f.teacher.value = f.free.value; const t = st.lessons.filter(o => Sched.teachers(o).includes(f.free.value)), own = t.find(o => o.groups.some(g => l.groups.includes(g))); if (own) f.subject.value = own.subject; }; // пәні де ауысады
-        if (two) f.out.onchange = f.free.onchange; f.slot.onchange = list; f.addEventListener('input', check); f.addEventListener('change', check); list(); check();
+        f.free.onchange = () => { const x = give[f.free.value]; if (x) { f.teacher.value = x.teacher; f.subject.value = x.subject; f.room.value = x.room; } }; // пәні, оқытушысы, кабинеті бірге ауысады
+        f.slot.onchange = list; f.addEventListener('input', check); f.addEventListener('change', check); list(); check();
       });
     if (!a) return;
     if (a.v === 'back') item.to = item.from;

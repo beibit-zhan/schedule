@@ -102,11 +102,11 @@ test('Оқытушы атын өзгерту және біріктіру', () =>
 test('Ауыстыру: келмейтін оқытушының сабақтарын жабу', () => {
   const L = (id, teacher, subject, g, day, slot) => ({ id, teacher, subject, groups: [g], room: '', day, slot, week: 0 });
   const st = { settings: { days: [0, 1], bells: [{}, {}] }, off: { Ж: [0] }, lessons: [L('1', 'А', 'Физика', 'Т1', 0, 0), L('2', 'А', 'Физика', 'Т2', 0, 1), L('3', 'Б', 'Химия', 'Т1', 1, 0), L('4', 'В', 'Физика', 'Т9', 1, 0), L('5', 'В', 'Физика', 'Т9', 0, 1), L('6', 'Ж', 'Физика', 'Т1', 1, 1), L('7', 'А, Б', 'Сурет', 'Т3', 0, 1)] };
-  const items = S.daySheet(st, '2026-12-28', []), r = S.cover(st, items, 'А');
-  A.equal(r.length, 3); A.equal(r[0].pick, 'В'); // пәні бірдей, бос
-  A.deepEqual(r[0].free.map(f => f.name), ['В', 'Б']); A.equal(r[0].free[1].subject, 'Химия'); // Ж бұл күні келмейді
-  const by = g => r.find(x => x.item.to.groups[0] === g); A.equal(by('Т2').pick, 'off'); A.equal(by('Т3').pick, 'solo');
-  items.filter(x => x.from.teacher === 'В').forEach(x => { x.to = null; }); A.deepEqual(S.cover(st, items, 'А')[0].free.map(f => f.name), ['Б']); // В да келмейді
+  const items = S.daySheet(st, '2026-12-28', []), r = S.cover(st, items, 'А'), by = g => r.find(x => x.item.to.groups[0] === g);
+  A.equal(r.length, 3); A.deepEqual(by('Т1').list.map(f => [f.teacher, f.subject]), [['Б', 'Химия']]); // тек сол топтың сабағы, пәнімен; Ж бұл күні келмейді
+  A.equal(by('Т1').pick, '0'); A.equal(by('Т2').pick, 'off'); A.equal(by('Т3').pick, 'solo');
+  const l = items.find(x => x.from.groups[0] === 'Т1').to, all = S.offers(st, items, l, 0, true); A.deepEqual(all.map(f => [f.teacher, f.subject, f.group]), [['Б', 'Химия', true], ['В', 'Физика', false]]);
+  items.filter(x => x.from.teacher === 'А, Б').forEach(x => { x.to = null; }); A.equal(S.cover(st, items, 'А')[0].pick, 'off'); // Б да келмейді
 });
 test('Екі тіл: әр мәтіннің орысшасы бар', () => {
   const I = require('../js/i18n.js'), fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../js'), miss = []; let n = 0;
